@@ -376,203 +376,373 @@ export class ClientChainEngine {
     return { type: 'not_found', query: q };
   }
 
-  getNodes(): NodesResponse {
+  private getSeedBrowserNodes(): NemNodeInfo[] {
     const now = Date.now();
-    const nodes: NemNodeInfo[] = [
+    return [
       {
-        id: 'bigalice3-https',
-        name: 'NEM NIS1 Mainnet — BigAlice 3 (HTTPS Aman)',
-        url: 'https://bigalice3.nem.ninja:7891',
-        host: 'bigalice3.nem.ninja:7891',
+        id: 'https-nem09',
+        name: 'nem09.symbol-node.com (HTTPS)',
+        url: 'https://nem09.symbol-node.com:7891',
+        host: 'nem09.symbol-node.com:7891',
         protocol: 'HTTPS',
-        region: 'Global · Foundation',
-        role: 'Seed Utama',
-        sourceLabel: 'Seed Resmi Foundation',
-        sourceUrl: 'https://nem.io',
-        status: 'standby',
-        isActive: false,
-        height: null,
-        latencyMs: null,
-        version: null,
-        lastChecked: now,
-        error: 'Mode browser statis aktif',
-      },
-      {
-        id: 'hugealice3-http',
-        name: 'NEM NIS1 Mainnet — HugeAlice 3 (NALICE3)',
-        url: 'http://hugealice3.nem.ninja:7890',
-        host: 'hugealice3.nem.ninja:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Arsip Utama',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        region: 'Japan',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'nem09.symbol-node.com',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'hugealice2-http',
-        name: 'NEM NIS1 Mainnet — HugeAlice 2 (NALICE2)',
-        url: 'http://176.9.68.110:7890',
-        host: '176.9.68.110:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Arsip',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        id: 'https-nem08',
+        name: 'nem08.symbol-node.com (HTTPS)',
+        url: 'https://nem08.symbol-node.com:7891',
+        host: 'nem08.symbol-node.com:7891',
+        protocol: 'HTTPS',
+        region: 'Japan',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'nem08.symbol-node.com',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'hugealice4-http',
-        name: 'NEM NIS1 Mainnet — HugeAlice 4 (NALICE4)',
-        url: 'http://199.217.118.114:7890',
-        host: '199.217.118.114:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Arsip',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        id: 'https-nem10',
+        name: 'nem10.symbol-node.com (HTTPS)',
+        url: 'https://nem10.symbol-node.com:7891',
+        host: 'nem10.symbol-node.com:7891',
+        protocol: 'HTTPS',
+        region: 'Japan',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'nem10.symbol-node.com',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'alice5-http',
-        name: 'NEM NIS1 Mainnet — Alice 5 (NALICE5)',
-        url: 'http://108.61.182.27:7890',
-        host: '108.61.182.27:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Publik',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        id: 'https-siobeef',
+        name: 'siobeef (HTTPS)',
+        url: 'https://siobeef.tsvr.net:7891',
+        host: 'siobeef.tsvr.net:7891',
+        protocol: 'HTTPS',
+        region: 'Japan',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'siobeef',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'alice6-http',
-        name: 'NEM NIS1 Mainnet — Alice 6 (NALICE6)',
-        url: 'http://108.61.168.86:7890',
-        host: '108.61.168.86:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Publik',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        id: 'https-sika',
+        name: 'sika@17 (HTTPS)',
+        url: 'https://sika.dusanjp.com:7891',
+        host: 'sika.dusanjp.com:7891',
+        protocol: 'HTTPS',
+        region: 'India',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'sika@17',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'alice7-http',
-        name: 'NEM NIS1 Mainnet — Alice 7 (NALICE7)',
-        url: 'http://104.238.161.61:7890',
-        host: '104.238.161.61:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Publik',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        id: 'https-sn7',
+        name: 'sn7@18 (HTTPS)',
+        url: 'https://sn7.dusanjp.com:7891',
+        host: 'sn7.dusanjp.com:7891',
+        protocol: 'HTTPS',
+        region: 'Japan',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'sn7@18',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'bigalice-original',
-        name: 'NEM NIS1 Mainnet — BigAlice Original (NCBIGALIC)',
-        url: 'http://162.55.15.6:7890',
-        host: '162.55.15.6:7890',
-        protocol: 'HTTP',
-        region: 'Global · Foundation',
-        role: 'Seed Publik',
-        sourceLabel: 'Seed Resmi Foundation + nemnodes.org',
+        id: 'https-symbolism',
+        name: 'symbolism.from.nagoya_nis1 (HTTPS)',
+        url: 'https://symbolism.from.nagoya:7891',
+        host: 'symbolism.from.nagoya:7891',
+        protocol: 'HTTPS',
+        region: 'United States',
+        role: 'Node Publik HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
         sourceUrl: 'https://nemnodes.org/nodes/',
         status: 'standby',
         isActive: false,
         height: null,
         latencyMs: null,
-        version: null,
+        version: '0.6.102',
+        nodeReportedName: 'symbolism.from.nagoya_nis1',
         lastChecked: now,
-        error: 'Mode browser statis aktif',
       },
       {
-        id: 'browser-stream',
-        name: 'Aliran Lokal Real-Time NemScan Vault (Mode Browser / Statis GitHub)',
-        url: 'local://nemscan-vault-browser-stream',
-        host: 'browser (mesin lokal klien)',
-        protocol: 'LOCAL',
-        region: 'Lokal / Browser',
-        role: 'Aktif Saat Ini',
-        sourceLabel: 'Mesin Klien NemScan Vault',
-        sourceUrl: 'local://nemscan-vault-browser-stream',
-        status: 'online',
-        isActive: true,
-        height: this.currentHeight,
-        latencyMs: 1,
-        version: 'NIS1-Browser',
-        nodeReportedName: 'NemScan Vault Client Chain Engine',
+        id: 'https-sakia',
+        name: 'sakia (HTTPS)',
+        url: 'https://sakia.nis1.harvestasya.com:7891',
+        host: 'sakia.nis1.harvestasya.com:7891',
+        protocol: 'HTTPS',
+        region: 'France',
+        role: 'Supernode HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
+        sourceUrl: 'https://nemnodes.org/nodes/',
+        status: 'standby',
+        isActive: false,
+        height: null,
+        latencyMs: null,
+        version: '0.6.102',
+        nodeReportedName: 'sakia',
+        lastChecked: now,
+      },
+      {
+        id: 'https-symbol',
+        name: 'symbol.from.nagoya_nis1 (HTTPS)',
+        url: 'https://symbol.from.nagoya:7891',
+        host: 'symbol.from.nagoya:7891',
+        protocol: 'HTTPS',
+        region: 'France',
+        role: 'Node Publik HTTPS',
+        sourceLabel: 'nemnodes.org + HTTPS Mainnet',
+        sourceUrl: 'https://nemnodes.org/nodes/',
+        status: 'standby',
+        isActive: false,
+        height: null,
+        latencyMs: null,
+        version: '0.6.102',
+        nodeReportedName: 'symbol.from.nagoya_nis1',
         lastChecked: now,
       },
     ];
+  }
+
+  getNodes(): NodesResponse {
+    const now = Date.now();
+    const seeds = this.getSeedBrowserNodes();
+    const localEntry: NemNodeInfo = {
+      id: 'browser-stream',
+      name: 'Aliran Lokal Real-Time NemScan Vault (Cadangan Browser)',
+      url: 'local://nemscan-vault-browser-stream',
+      host: 'browser (mesin lokal klien)',
+      protocol: 'LOCAL',
+      region: 'Lokal / Browser',
+      role: 'Fallback Real-Time',
+      sourceLabel: 'Mesin Klien NemScan Vault',
+      sourceUrl: 'local://nemscan-vault-browser-stream',
+      status: 'standby',
+      isActive: true,
+      height: this.currentHeight,
+      latencyMs: null,
+      version: 'NIS1-Browser',
+      nodeReportedName: 'NemScan Vault Client Chain Engine',
+      lastChecked: now,
+    };
 
     return {
-      activeNodeUrl: 'local://nemscan-vault-browser-stream',
-      activeNodeName: 'Aliran Lokal Real-Time NemScan Vault (Mode Browser / Statis GitHub)',
+      activeNodeUrl: localEntry.url,
+      activeNodeName: localEntry.name,
       source: 'simulated-stream',
       lastUpdated: now,
-      totalScanned: nodes.length,
+      totalScanned: seeds.length + 1,
       sources: [
         {
-          id: 'nemnodes-org',
-          label: 'Direktori Web nemnodes.org',
+          id: 'nemnodes-https',
+          label: 'Node HTTPS Publik NEM (nemnodes.org)',
           url: 'https://nemnodes.org/nodes/',
-          status: 'unavailable',
-          count: 0,
-        },
-        {
-          id: 'nis1-peers',
-          label: 'NIS1 Peer Discovery (/node/peer-list/reachable)',
-          url: 'http://hugealice3.nem.ninja:7890/node/peer-list/reachable',
-          status: 'unavailable',
-          count: 0,
-        },
-        {
-          id: 'foundation-seeds',
-          label: 'Seed Resmi Foundation / Alice',
-          url: 'https://nem.io',
           status: 'ok',
-          count: nodes.length - 1,
+          count: seeds.length,
+        },
+        {
+          id: 'nis1-peers-browser',
+          label: 'NIS1 Peer Discovery (HTTPS)',
+          url: 'https://nem09.symbol-node.com:7891/node/peer-list/reachable',
+          status: 'unavailable',
+          count: 0,
         },
       ],
-      nodes,
+      nodes: [...seeds, localEntry],
+    };
+  }
+
+  async scanBrowserNodes(): Promise<NodesResponse> {
+    const now = Date.now();
+    const merged = new Map<string, NemNodeInfo>();
+    for (const seed of this.getSeedBrowserNodes()) {
+      merged.set(seed.url, seed);
+    }
+
+    // Attempt live HTTPS peer discovery directly from browser (CORS-enabled node)
+    let peerOk = false;
+    let peerCount = 0;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2800);
+      const res = await fetch('https://nem09.symbol-node.com:7891/node/peer-list/reachable', {
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = (await res.json()) as {
+          data?: Array<{
+            identity?: { name?: string };
+            endpoint?: { protocol?: string; port?: number; host?: string };
+            metaData?: { version?: string };
+          }>;
+        };
+        if (Array.isArray(json?.data)) {
+          peerOk = true;
+          peerCount = json.data.length;
+          for (const peer of json.data) {
+            const host = peer?.endpoint?.host?.trim().toLowerCase();
+            const port = peer?.endpoint?.port;
+            if (!host || !/^[a-z0-9.-]+$/.test(host)) continue;
+            if (port !== 7890 && port !== 7891) continue;
+            // Upgrade known port to HTTPS :7891 only for https-capable endpoints
+            if (peer?.endpoint?.protocol?.toLowerCase() !== 'https' && port !== 7891) continue;
+            const url = `https://${host}:${port}`;
+            if (!merged.has(url)) {
+              const name = peer?.identity?.name?.trim() || host;
+              merged.set(url, {
+                id: `browser-peer-${host}-${port}`,
+                name: `${name} (HTTPS)`,
+                url,
+                host: `${host}:${port}`,
+                protocol: 'HTTPS',
+                region: 'Jaringan P2P Global',
+                role: 'Peer Aktif NIS1',
+                sourceLabel: 'NIS1 Peer Discovery',
+                sourceUrl: 'https://nem09.symbol-node.com:7891/node/peer-list/reachable',
+                status: 'standby',
+                isActive: false,
+                height: null,
+                latencyMs: null,
+                version: peer?.metaData?.version ?? null,
+                nodeReportedName: peer?.identity?.name?.trim() ?? null,
+                lastChecked: now,
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Peer discovery unreachable from browser; continue probing HTTPS seeds
+    }
+
+    const candidates = Array.from(merged.values()).slice(0, 24);
+    const probed = await Promise.all(
+      candidates.map(async (node): Promise<NemNodeInfo> => {
+        const start = Date.now();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2400);
+        try {
+          const res = await fetch(`${node.url}/chain/height`, { signal: controller.signal });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = (await res.json()) as { height?: number };
+          const latencyMs = Date.now() - start;
+          const height = typeof data?.height === 'number' ? data.height : null;
+          return {
+            ...node,
+            status: height !== null ? 'online' : 'standby',
+            height,
+            latencyMs,
+            lastChecked: Date.now(),
+          };
+        } catch {
+          clearTimeout(timer);
+          return {
+            ...node,
+            status: 'offline',
+            latencyMs: null,
+            lastChecked: Date.now(),
+            error: 'Tidak terjangkau dari browser',
+          };
+        }
+      }),
+    );
+
+    const onlineNodes = probed
+      .filter((n) => n.status === 'online')
+      .sort((a, b) => (a.latencyMs ?? Number.MAX_SAFE_INTEGER) - (b.latencyMs ?? Number.MAX_SAFE_INTEGER));
+    const offlineNodes = probed.filter((n) => n.status !== 'online');
+
+    const topOnline = onlineNodes[0] ?? null;
+    const localEntry: NemNodeInfo = {
+      id: 'browser-stream',
+      name: 'Aliran Lokal Real-Time NemScan Vault (Cadangan Browser)',
+      url: 'local://nemscan-vault-browser-stream',
+      host: 'browser (mesin lokal klien)',
+      protocol: 'LOCAL',
+      region: 'Lokal / Browser',
+      role: 'Fallback Real-Time',
+      sourceLabel: 'Mesin Klien NemScan Vault',
+      sourceUrl: 'local://nemscan-vault-browser-stream',
+      status: onlineNodes.length === 0 ? 'online' : 'standby',
+      isActive: onlineNodes.length === 0,
+      height: this.currentHeight,
+      latencyMs: null,
+      version: 'NIS1-Browser',
+      nodeReportedName: 'NemScan Vault Client Chain Engine',
+      lastChecked: now,
+    };
+
+    const sortedNodes = [
+      ...onlineNodes.map((n, idx) => ({ ...n, isActive: idx === 0 })),
+      ...offlineNodes,
+      localEntry,
+    ];
+
+    return {
+      activeNodeUrl: topOnline ? topOnline.url : localEntry.url,
+      activeNodeName: topOnline ? topOnline.name : localEntry.name,
+      source: 'simulated-stream',
+      lastUpdated: Date.now(),
+      totalScanned: sortedNodes.length,
+      sources: [
+        {
+          id: 'nemnodes-https',
+          label: 'Node HTTPS Publik NEM (nemnodes.org)',
+          url: 'https://nemnodes.org/nodes/',
+          status: onlineNodes.length > 0 ? 'ok' : 'unavailable',
+          count: this.getSeedBrowserNodes().length,
+        },
+        {
+          id: 'nis1-peers-browser',
+          label: 'NIS1 Peer Discovery (HTTPS)',
+          url: 'https://nem09.symbol-node.com:7891/node/peer-list/reachable',
+          status: peerOk ? 'ok' : 'unavailable',
+          count: peerCount,
+        },
+      ],
+      nodes: sortedNodes,
     };
   }
 }

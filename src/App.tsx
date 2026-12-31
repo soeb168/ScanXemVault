@@ -158,7 +158,7 @@ export default function App() {
   const loadOverview = useCallback(
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
-      if (staticModeRef.current) {
+      if (staticModeRef.current && !isManual) {
         applyClientOverview();
         setLoading(false);
         setRefreshing(false);
@@ -251,22 +251,28 @@ export default function App() {
     async (forceRefresh = false) => {
       setNodesLoading(true);
       setNodesError(null);
-      if (staticModeRef.current) {
-        setNodesData(ensureClientEngine().getNodes());
-        setNodesLoading(false);
-        return;
-      }
       try {
+        // Always attempt the backend /api/nodes endpoint so a transient error never locks us in static mode
         const res = await fetch(`/api/nodes${forceRefresh ? '?refresh=1' : ''}`);
         const contentType = res.headers.get('content-type') || '';
         if (!res.ok || !contentType.includes('application/json')) {
-          throw new Error('Gagal memuat daftar node dari server.');
+          throw new Error('Backend node scanner tidak tersedia');
         }
         const data = (await res.json()) as NodesResponse;
+        setStaticMode(false);
         setNodesData(data);
       } catch {
-        setNodesData(ensureClientEngine().getNodes());
-        setNodesError('Tidak dapat memindai node melalui server; menampilkan daftar bawaan.');
+        // Fallback: scan real CORS-enabled HTTPS NEM NIS1 nodes directly from the browser
+        const browserScan = await ensureClientEngine().scanBrowserNodes();
+        setNodesData(browserScan);
+        const onlineRealCount = browserScan.nodes.filter(
+          (n) => n.protocol !== 'LOCAL' && n.status === 'online',
+        ).length;
+        if (onlineRealCount === 0) {
+          setNodesError(
+            'Tidak ada node publik HTTPS yang terjangkau dari browser saat ini. Coba klik Pindai Ulang.',
+          );
+        }
       } finally {
         setNodesLoading(false);
       }

@@ -105,6 +105,50 @@ const CUSTOM_NODE_URL = parseSafeNodeUrl(process.env.NEM_NODE_URL);
 
 const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
   {
+    id: 'nem09-https',
+    name: 'nem09.symbol-node.com (HTTPS)',
+    url: 'https://nem09.symbol-node.com:7891',
+    host: 'nem09.symbol-node.com:7891',
+    protocol: 'HTTPS',
+    region: 'Japan',
+    role: 'Supernode HTTPS',
+    sourceLabel: 'nemnodes.org + HTTPS Mainnet',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'nem08-https',
+    name: 'nem08.symbol-node.com (HTTPS)',
+    url: 'https://nem08.symbol-node.com:7891',
+    host: 'nem08.symbol-node.com:7891',
+    protocol: 'HTTPS',
+    region: 'Japan',
+    role: 'Supernode HTTPS',
+    sourceLabel: 'nemnodes.org + HTTPS Mainnet',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'nem10-https',
+    name: 'nem10.symbol-node.com (HTTPS)',
+    url: 'https://nem10.symbol-node.com:7891',
+    host: 'nem10.symbol-node.com:7891',
+    protocol: 'HTTPS',
+    region: 'Japan',
+    role: 'Supernode HTTPS',
+    sourceLabel: 'nemnodes.org + HTTPS Mainnet',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'siobeef-https',
+    name: 'siobeef (HTTPS)',
+    url: 'https://siobeef.tsvr.net:7891',
+    host: 'siobeef.tsvr.net:7891',
+    protocol: 'HTTPS',
+    region: 'Japan',
+    role: 'Supernode HTTPS',
+    sourceLabel: 'nemnodes.org + HTTPS Mainnet',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
     id: 'bigalice3-https',
     name: 'NEM NIS1 Mainnet — BigAlice 3 (HTTPS Aman)',
     url: 'https://bigalice3.nem.ninja:7891',
@@ -1174,18 +1218,22 @@ async function scanAllNodes(forceRefresh = false): Promise<NodesResponse> {
   const candidates = Array.from(merged.values()).slice(0, 100);
   const probedPublic = await probeInBatches(candidates, 20, probeSingleNode);
 
+  const hasOnlinePublic = probedPublic.some((n) => n.status === 'online');
   const localEntry: NemNodeInfo = {
     ...LOCAL_FALLBACK_NODE,
-    status: sourceMode === 'simulated-stream' ? 'online' : 'standby',
+    status: !hasOnlinePublic || sourceMode === 'simulated-stream' ? 'online' : 'standby',
     isActive: sourceMode === 'simulated-stream',
     height: currentHeight,
-    latencyMs: 1,
+    latencyMs: null,
     version: 'NIS1-Stream',
     nodeReportedName: 'NemScan Vault Local Stream',
     lastChecked: now,
   };
 
   const allNodes = [...probedPublic, localEntry].sort((a, b) => {
+    const aRealOnline = a.protocol !== 'LOCAL' && a.status === 'online' ? 1 : 0;
+    const bRealOnline = b.protocol !== 'LOCAL' && b.status === 'online' ? 1 : 0;
+    if (aRealOnline !== bRealOnline) return bRealOnline - aRealOnline;
     const aOnline = a.status === 'online' || a.isActive ? 1 : 0;
     const bOnline = b.status === 'online' || b.isActive ? 1 : 0;
     if (aOnline !== bOnline) return bOnline - aOnline;

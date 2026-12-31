@@ -15,6 +15,9 @@ interface NodesViewProps {
 }
 
 function compareBySpeed(a: NemNodeInfo, b: NemNodeInfo): number {
+  const aLocal = a.protocol === 'LOCAL' ? 1 : 0;
+  const bLocal = b.protocol === 'LOCAL' ? 1 : 0;
+  if (aLocal !== bLocal) return aLocal - bLocal;
   const aLat = a.latencyMs ?? Number.MAX_SAFE_INTEGER;
   const bLat = b.latencyMs ?? Number.MAX_SAFE_INTEGER;
   if (aLat !== bLat) return aLat - bLat;
@@ -37,7 +40,7 @@ export function NodesView({
 
   const allNodes = data?.nodes ?? [];
 
-  // Only active/online nodes, strictly sorted from fastest latency to slowest
+  // Only active/online nodes, strictly sorted with real network nodes fastest-first
   const activeOnlineNodes = useMemo(() => {
     return allNodes
       .filter((n) => n.status === 'online' || n.isActive)
@@ -50,7 +53,11 @@ export function NodesView({
     return activeOnlineNodes.find((n) => n.isActive) ?? allNodes.find((n) => n.isActive) ?? null;
   }, [activeOnlineNodes, allNodes]);
 
-  const fastestNode = activeOnlineNodes[0] ?? null;
+  const fastestNode = useMemo<NemNodeInfo | null>(() => {
+    return (
+      activeOnlineNodes.find((n) => n.protocol !== 'LOCAL' && n.latencyMs !== null) ?? null
+    );
+  }, [activeOnlineNodes]);
 
   const filteredNodes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -251,7 +258,10 @@ export function NodesView({
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {filteredNodes.map((node, idx) => {
-              const isFastest = fastestNode?.id === node.id && node.latencyMs !== null;
+              const isFastest =
+                fastestNode?.id === node.id &&
+                node.protocol !== 'LOCAL' &&
+                node.latencyMs !== null;
               const isConnectingThis = reconnectingUrl === node.url;
               return (
                 <article

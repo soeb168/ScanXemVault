@@ -13,6 +13,7 @@ import type {
   NemNodeInfo,
   NemTransaction,
   NetworkStats,
+  NodeSourceSummary,
   NodesResponse,
   TransactionKind,
 } from './src/types/explorer.ts';
@@ -33,6 +34,11 @@ interface ConfiguredNodeMeta {
   protocol: 'HTTPS' | 'HTTP' | 'LOCAL';
   region: string;
   role: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  version?: string | null;
+  nodeReportedName?: string | null;
+  uptime?: string | null;
 }
 
 const LOCAL_FALLBACK_NODE: ConfiguredNodeMeta = {
@@ -43,7 +49,11 @@ const LOCAL_FALLBACK_NODE: ConfiguredNodeMeta = {
   protocol: 'LOCAL',
   region: 'Lokal / Internal',
   role: 'Fallback Real-Time',
+  sourceLabel: 'Mesin Internal NemScan Vault',
+  sourceUrl: 'local://nemscan-vault-stream',
 };
+
+const NEMNODES_DIRECTORY_URL = 'https://nemnodes.org/nodes/';
 
 function parseSafeNodeUrl(raw?: string): string | null {
   if (!raw || !raw.trim()) return null;
@@ -56,6 +66,41 @@ function parseSafeNodeUrl(raw?: string): string | null {
   }
 }
 
+function isSafePublicHost(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.includes(':')) return false;
+  if (!/^[a-z0-9.-]+$/.test(h)) return false;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const CUSTOM_NODE_URL = parseSafeNodeUrl(process.env.NEM_NODE_URL);
 
 const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
@@ -66,7 +111,9 @@ const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
     host: 'bigalice3.nem.ninja:7891',
     protocol: 'HTTPS',
     region: 'Global · Foundation',
-    role: 'Node Publik Utama',
+    role: 'Seed Utama',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nem.io',
   },
   {
     id: 'bigalice3-http',
@@ -75,16 +122,86 @@ const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
     host: 'bigalice3.nem.ninja:7890',
     protocol: 'HTTP',
     region: 'Global · Foundation',
-    role: 'Node Publik Cadangan',
+    role: 'Seed Cadangan',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nem.io',
   },
   {
     id: 'hugealice3-http',
-    name: 'NEM NIS1 Mainnet — HugeAlice 3 (Arsip Penuh)',
+    name: 'NEM NIS1 Mainnet — HugeAlice 3 (NALICE3)',
     url: 'http://hugealice3.nem.ninja:7890',
     host: 'hugealice3.nem.ninja:7890',
     protocol: 'HTTP',
-    region: 'Global · Arsip',
-    role: 'Node Arsip Cadangan',
+    region: 'Global · Foundation',
+    role: 'Seed Arsip Utama',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'hugealice2-http',
+    name: 'NEM NIS1 Mainnet — HugeAlice 2 (NALICE2)',
+    url: 'http://176.9.68.110:7890',
+    host: '176.9.68.110:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Seed Arsip',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'hugealice4-http',
+    name: 'NEM NIS1 Mainnet — HugeAlice 4 (NALICE4)',
+    url: 'http://199.217.118.114:7890',
+    host: '199.217.118.114:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Seed Arsip',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'alice5-http',
+    name: 'NEM NIS1 Mainnet — Alice 5 (NALICE5)',
+    url: 'http://108.61.182.27:7890',
+    host: '108.61.182.27:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Seed Publik',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'alice6-http',
+    name: 'NEM NIS1 Mainnet — Alice 6 (NALICE6)',
+    url: 'http://108.61.168.86:7890',
+    host: '108.61.168.86:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Seed Publik',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'alice7-http',
+    name: 'NEM NIS1 Mainnet — Alice 7 (NALICE7)',
+    url: 'http://104.238.161.61:7890',
+    host: '104.238.161.61:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Seed Publik',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
+  },
+  {
+    id: 'bigalice-original',
+    name: 'NEM NIS1 Mainnet — BigAlice Original (NCBIGALIC)',
+    url: 'http://162.55.15.6:7890',
+    host: '162.55.15.6:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Seed Publik',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nemnodes.org/nodes/',
   },
   {
     id: 'alice3-http',
@@ -93,7 +210,9 @@ const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
     host: 'alice3.nem.ninja:7890',
     protocol: 'HTTP',
     region: 'Global · Foundation',
-    role: 'Node Publik Cadangan',
+    role: 'Seed Publik',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nem.io',
   },
   {
     id: 'go-nem-ninja',
@@ -103,6 +222,8 @@ const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
     protocol: 'HTTP',
     region: 'Global · Gateway',
     role: 'Gateway Publik',
+    sourceLabel: 'Seed Resmi Foundation',
+    sourceUrl: 'https://nem.io',
   },
 ];
 
@@ -118,6 +239,8 @@ const CONFIGURED_NODES: ConfiguredNodeMeta[] = (() => {
       protocol: parsed.protocol === 'https:' ? 'HTTPS' : 'HTTP',
       region: 'Kustom (ENV)',
       role: 'Node Utama Kustom',
+      sourceLabel: 'Variabel Lingkungan (NEM_NODE_URL)',
+      sourceUrl: CUSTOM_NODE_URL,
     });
   }
   for (const node of DEFAULT_PUBLIC_NODES) {
@@ -129,10 +252,13 @@ const CONFIGURED_NODES: ConfiguredNodeMeta[] = (() => {
 })();
 
 const PUBLIC_NODES = CONFIGURED_NODES.map((n) => n.url);
+const discoveredNodesByUrl = new Map<string, ConfiguredNodeMeta>();
 
 function getNodeDisplayName(url: string): string {
-  const found = CONFIGURED_NODES.find((n) => n.url === url);
-  if (found) return found.name;
+  const configured = CONFIGURED_NODES.find((n) => n.url === url);
+  if (configured) return configured.name;
+  const discovered = discoveredNodesByUrl.get(url);
+  if (discovered) return discovered.name;
   return LOCAL_FALLBACK_NODE.name;
 }
 
@@ -765,35 +891,188 @@ interface RawNisNodeInfo {
   metaData?: { version?: string; application?: string };
 }
 
+interface RawNisPeerEntry {
+  identity?: { name?: string };
+  endpoint?: { protocol?: string; port?: number; host?: string };
+  metaData?: { version?: string };
+}
+
 let cachedNodeScan: { data: NodesResponse; at: number } | null = null;
+
+async function fetchTextWithTimeout(url: string, timeoutMs = 4500): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discoverFromNemNodesOrg(): Promise<{ nodes: ConfiguredNodeMeta[]; ok: boolean }> {
+  try {
+    const html = await fetchTextWithTimeout(NEMNODES_DIRECTORY_URL, 5000);
+    const rows = html.match(/<tr[^>]*class="d[01]"[^>]*>[\s\S]*?<\/tr>/gi) ?? [];
+    const results: ConfiguredNodeMeta[] = [];
+
+    for (const row of rows) {
+      const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+      if (cells.length < 11) continue;
+
+      const rawHost = stripHtmlTags(cells[1]).toLowerCase();
+      const rawPort = Number(stripHtmlTags(cells[2]));
+      const rawName = stripHtmlTags(cells[5]);
+      const rawVersion = stripHtmlTags(cells[6]);
+      const rawRegion = stripHtmlTags(cells[9]);
+      const rawUptime = stripHtmlTags(cells[10]);
+      const heightCellHtml = cells[11] ?? '';
+
+      if (!isSafePublicHost(rawHost)) continue;
+      if (rawPort !== 7890 && rawPort !== 7891) continue;
+
+      const hasHttps = /https:\/\/[^"']*?:7891/i.test(heightCellHtml);
+      const isSupernode = row.includes('class="snode"');
+
+      const httpUrl = `http://${rawHost}:${rawPort}`;
+      const displayName = rawName ? rawName : rawHost;
+      results.push({
+        id: `nemnodes-${rawHost}-${rawPort}`,
+        name: displayName,
+        url: httpUrl,
+        host: `${rawHost}:${rawPort}`,
+        protocol: rawPort === 7891 ? 'HTTPS' : 'HTTP',
+        region: rawRegion || 'Global',
+        role: isSupernode ? 'Supernode Publik' : 'Node Publik NIS1',
+        sourceLabel: 'nemnodes.org',
+        sourceUrl: NEMNODES_DIRECTORY_URL,
+        version: rawVersion || null,
+        nodeReportedName: rawName || null,
+        uptime: rawUptime || null,
+      });
+
+      if (hasHttps) {
+        const httpsUrl = `https://${rawHost}:7891`;
+        results.push({
+          id: `nemnodes-${rawHost}-7891`,
+          name: `${displayName} (HTTPS)`,
+          url: httpsUrl,
+          host: `${rawHost}:7891`,
+          protocol: 'HTTPS',
+          region: rawRegion || 'Global',
+          role: isSupernode ? 'Supernode HTTPS' : 'Node Publik HTTPS',
+          sourceLabel: 'nemnodes.org',
+          sourceUrl: NEMNODES_DIRECTORY_URL,
+          version: rawVersion || null,
+          nodeReportedName: rawName || null,
+          uptime: rawUptime || null,
+        });
+      }
+    }
+
+    return { nodes: results, ok: results.length > 0 };
+  } catch {
+    return { nodes: [], ok: false };
+  }
+}
+
+async function discoverFromNisPeerLists(): Promise<{ nodes: ConfiguredNodeMeta[]; ok: boolean }> {
+  const seeds = ['http://hugealice3.nem.ninja:7890', 'http://176.9.68.110:7890'];
+  const collected: ConfiguredNodeMeta[] = [];
+  let anyOk = false;
+
+  await Promise.all(
+    seeds.map(async (seed) => {
+      try {
+        const resp = (await fetchJsonWithTimeout(
+          `${seed}/node/peer-list/reachable`,
+          undefined,
+          3500,
+        )) as { data?: RawNisPeerEntry[] };
+        if (!Array.isArray(resp?.data)) return;
+        anyOk = true;
+        for (const peer of resp.data) {
+          const host = peer?.endpoint?.host?.trim().toLowerCase();
+          const port = peer?.endpoint?.port;
+          const proto = peer?.endpoint?.protocol?.toLowerCase() === 'https' ? 'https' : 'http';
+          if (!host || !isSafePublicHost(host)) continue;
+          if (port !== 7890 && port !== 7891) continue;
+          const url = `${proto}://${host}:${port}`;
+          const name = peer?.identity?.name?.trim() || host;
+          collected.push({
+            id: `peer-${host}-${port}`,
+            name,
+            url,
+            host: `${host}:${port}`,
+            protocol: proto === 'https' ? 'HTTPS' : 'HTTP',
+            region: 'Jaringan P2P Global',
+            role: 'Peer Aktif NIS1',
+            sourceLabel: 'NIS1 Peer Discovery',
+            sourceUrl: `${seed}/node/peer-list/reachable`,
+            version: peer?.metaData?.version ?? null,
+            nodeReportedName: peer?.identity?.name?.trim() ?? null,
+          });
+        }
+      } catch {
+        // Ignore single seed peer-list failure
+      }
+    }),
+  );
+
+  return { nodes: collected, ok: anyOk };
+}
+
+async function probeInBatches<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += concurrency) {
+    const chunk = items.slice(i, i + concurrency);
+    const res = await Promise.all(chunk.map(fn));
+    out.push(...res);
+  }
+  return out;
+}
 
 async function probeSingleNode(meta: ConfiguredNodeMeta): Promise<NemNodeInfo> {
   const checkedAt = Date.now();
   const isActive = sourceMode === 'live-node' && activeNodeUrl === meta.url;
   const start = Date.now();
   try {
-    const heightResp = (await fetchJsonWithTimeout(`${meta.url}/chain/height`, undefined, 2200)) as {
+    const heightResp = (await fetchJsonWithTimeout(`${meta.url}/chain/height`, undefined, 1600)) as {
       height?: number;
     };
     const latencyMs = Date.now() - start;
     const height = typeof heightResp?.height === 'number' ? heightResp.height : null;
 
-    let version: string | null = null;
-    let nodeReportedName: string | null = null;
-    try {
-      const infoResp = (await fetchJsonWithTimeout(
-        `${meta.url}/node/info`,
-        undefined,
-        1500,
-      )) as RawNisNodeInfo;
-      if (infoResp?.metaData?.version) version = infoResp.metaData.version;
-      if (infoResp?.identity?.name) nodeReportedName = infoResp.identity.name;
-    } catch {
-      // Optional /node/info endpoint may be disabled on some public nodes
+    let version: string | null = meta.version ?? null;
+    let nodeReportedName: string | null = meta.nodeReportedName ?? null;
+    // Only query /node/info if we don't already have name/version from peer list or nemnodes.org
+    if (!version || !nodeReportedName) {
+      try {
+        const infoResp = (await fetchJsonWithTimeout(
+          `${meta.url}/node/info`,
+          undefined,
+          1200,
+        )) as RawNisNodeInfo;
+        if (infoResp?.metaData?.version) version = infoResp.metaData.version;
+        if (infoResp?.identity?.name) nodeReportedName = infoResp.identity.name;
+      } catch {
+        // Optional /node/info endpoint may be disabled on some public nodes
+      }
     }
+
+    const displayName =
+      meta.name && meta.name !== meta.host.split(':')[0]
+        ? meta.name
+        : nodeReportedName || meta.name;
 
     return {
       ...meta,
+      name: displayName,
       status: height !== null ? 'online' : 'standby',
       isActive,
       height,
@@ -809,8 +1088,8 @@ async function probeSingleNode(meta: ConfiguredNodeMeta): Promise<NemNodeInfo> {
       isActive,
       height: isActive ? currentHeight : null,
       latencyMs: null,
-      version: null,
-      nodeReportedName: null,
+      version: meta.version ?? null,
+      nodeReportedName: meta.nodeReportedName ?? null,
       lastChecked: checkedAt,
       error: err instanceof Error && err.name === 'AbortError' ? 'Waktu tunggu habis' : 'Tidak terjangkau',
     };
@@ -819,7 +1098,7 @@ async function probeSingleNode(meta: ConfiguredNodeMeta): Promise<NemNodeInfo> {
 
 async function scanAllNodes(forceRefresh = false): Promise<NodesResponse> {
   const now = Date.now();
-  if (!forceRefresh && cachedNodeScan && now - cachedNodeScan.at < 15_000) {
+  if (!forceRefresh && cachedNodeScan && now - cachedNodeScan.at < 30_000) {
     // Keep active flags synced even when returning cached probe data
     return {
       ...cachedNodeScan.data,
@@ -836,7 +1115,65 @@ async function scanAllNodes(forceRefresh = false): Promise<NodesResponse> {
     };
   }
 
-  const probedPublic = await Promise.all(CONFIGURED_NODES.map((meta) => probeSingleNode(meta)));
+  // Gather candidates from ALL real XEM web node sources in parallel
+  const [nemNodesRes, peerRes] = await Promise.all([
+    discoverFromNemNodesOrg(),
+    discoverFromNisPeerLists(),
+  ]);
+
+  const merged = new Map<string, ConfiguredNodeMeta>();
+
+  // 1. Foundation / Alice / Custom env seeds take highest metadata priority
+  for (const seed of CONFIGURED_NODES) {
+    merged.set(seed.url, { ...seed });
+  }
+
+  // 2. Enrich or add from nemnodes.org directory (country, uptime, HTTPS, version, full name)
+  for (const entry of nemNodesRes.nodes) {
+    const existing = merged.get(entry.url);
+    if (existing) {
+      merged.set(entry.url, {
+        ...existing,
+        region: entry.region !== 'Global' ? entry.region : existing.region,
+        uptime: entry.uptime ?? existing.uptime,
+        version: entry.version ?? existing.version,
+        nodeReportedName: entry.nodeReportedName ?? existing.nodeReportedName,
+        sourceLabel: existing.sourceLabel
+          ? `${existing.sourceLabel} + nemnodes.org`
+          : entry.sourceLabel,
+      });
+    } else {
+      merged.set(entry.url, entry);
+    }
+  }
+
+  // 3. Enrich or add from NIS1 /node/peer-list/reachable
+  for (const entry of peerRes.nodes) {
+    const existing = merged.get(entry.url);
+    if (existing) {
+      merged.set(entry.url, {
+        ...existing,
+        version: existing.version ?? entry.version,
+        nodeReportedName: existing.nodeReportedName ?? entry.nodeReportedName,
+        sourceLabel: existing.sourceLabel?.includes('Peer Discovery')
+          ? existing.sourceLabel
+          : `${existing.sourceLabel ?? 'Publik'} + Peer Discovery`,
+      });
+    } else {
+      merged.set(entry.url, entry);
+    }
+  }
+
+  // Update allowlist for safe node switching via POST /api/node/reconnect
+  discoveredNodesByUrl.clear();
+  for (const [url, meta] of merged.entries()) {
+    discoveredNodesByUrl.set(url, meta);
+  }
+
+  // Probe candidates (cap at 100 for predictable scan speed) in batches of 20
+  const candidates = Array.from(merged.values()).slice(0, 100);
+  const probedPublic = await probeInBatches(candidates, 20, probeSingleNode);
+
   const localEntry: NemNodeInfo = {
     ...LOCAL_FALLBACK_NODE,
     status: sourceMode === 'simulated-stream' ? 'online' : 'standby',
@@ -859,11 +1196,37 @@ async function scanAllNodes(forceRefresh = false): Promise<NodesResponse> {
     return (b.height ?? 0) - (a.height ?? 0);
   });
 
+  const sources: NodeSourceSummary[] = [
+    {
+      id: 'nemnodes-org',
+      label: 'Direktori Web nemnodes.org',
+      url: NEMNODES_DIRECTORY_URL,
+      status: nemNodesRes.ok ? 'ok' : 'unavailable',
+      count: nemNodesRes.nodes.length,
+    },
+    {
+      id: 'nis1-peers',
+      label: 'NIS1 Peer Discovery (/node/peer-list/reachable)',
+      url: 'http://hugealice3.nem.ninja:7890/node/peer-list/reachable',
+      status: peerRes.ok ? 'ok' : 'unavailable',
+      count: peerRes.nodes.length,
+    },
+    {
+      id: 'foundation-seeds',
+      label: 'Seed Resmi Foundation / Alice',
+      url: 'https://nem.io',
+      status: 'ok',
+      count: CONFIGURED_NODES.length,
+    },
+  ];
+
   const payload: NodesResponse = {
     activeNodeUrl,
     activeNodeName: getNodeDisplayName(activeNodeUrl),
     source: sourceMode,
     lastUpdated: now,
+    totalScanned: allNodes.length,
+    sources,
     nodes: allNodes,
   };
   cachedNodeScan = { data: payload, at: now };
@@ -1163,8 +1526,12 @@ app.post('/api/node/reconnect', async (req: Request, res: Response) => {
     return;
   }
 
-  if (requestedUrl && !PUBLIC_NODES.includes(requestedUrl)) {
-    res.status(400).json({ error: 'URL node tidak terdaftar dalam konfigurasi server.' });
+  if (
+    requestedUrl &&
+    !PUBLIC_NODES.includes(requestedUrl) &&
+    !discoveredNodesByUrl.has(requestedUrl)
+  ) {
+    res.status(400).json({ error: 'URL node tidak terdaftar dalam hasil pemindaian node XEM.' });
     return;
   }
 

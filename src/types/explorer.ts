@@ -123,6 +123,14 @@ export interface CoffeeNote {
 
 export type NodeStatus = 'online' | 'offline' | 'standby';
 
+export interface NodeSourceSummary {
+  id: string;
+  label: string;
+  url: string;
+  status: 'ok' | 'unavailable';
+  count: number;
+}
+
 export interface NemNodeInfo {
   id: string;
   name: string;
@@ -137,6 +145,9 @@ export interface NemNodeInfo {
   latencyMs: number | null;
   version: string | null;
   nodeReportedName?: string | null;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  uptime?: string | null;
   lastChecked: number;
   error?: string;
 }
@@ -146,6 +157,8 @@ export interface NodesResponse {
   activeNodeName: string;
   source: DataSourceMode;
   lastUpdated: number;
+  totalScanned?: number;
+  sources?: NodeSourceSummary[];
   nodes: NemNodeInfo[];
 }
 

@@ -62,6 +62,7 @@ export function NodesView({
         n.host.toLowerCase().includes(q) ||
         n.region.toLowerCase().includes(q) ||
         n.role.toLowerCase().includes(q) ||
+        Boolean(n.sourceLabel?.toLowerCase().includes(q)) ||
         Boolean(n.nodeReportedName?.toLowerCase().includes(q)),
     );
   }, [activeOnlineNodes, query]);
@@ -173,6 +174,39 @@ export function NodesView({
             </p>
           </div>
         </div>
+
+        {data?.sources && data.sources.length > 0 && (
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800/90 space-y-2">
+            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              Sumber Data Node XEM
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              {data.sources.map((src) => (
+                <div
+                  key={src.id}
+                  className="rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200/90 dark:border-slate-800/90 px-3 py-2.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-900 dark:text-slate-100 break-words">
+                      {src.label}
+                    </span>
+                    <span
+                      className={`shrink-0 w-1.5 h-1.5 rounded-full ${
+                        src.status === 'ok'
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-slate-400 dark:bg-slate-600'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                    {src.status === 'ok' ? `${src.count} entri ditemukan` : 'Tidak terjangkau'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
@@ -289,9 +323,26 @@ export function NodesView({
                         <span>Wilayah: {node.region}</span>
                         <span aria-hidden="true">·</span>
                         <span>Peran: {node.role}</span>
+                        {node.sourceLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              Sumber:{' '}
+                              <span className="font-medium text-slate-700 dark:text-slate-300">
+                                {node.sourceLabel}
+                              </span>
+                            </span>
+                          </>
+                        )}
+                        {node.uptime && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">Uptime: {node.uptime}</span>
+                          </>
+                        )}
                       </div>
 
-                      {node.nodeReportedName && (
+                      {node.nodeReportedName && node.nodeReportedName !== node.name && (
                         <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
                           Nama dari server:{' '}
                           <span className="font-mono text-slate-700 dark:text-slate-300">

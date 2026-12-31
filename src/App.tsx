@@ -15,6 +15,7 @@ import {
   TransactionDetailView,
 } from './components/DetailViews';
 import { NemSmallMark, NemVaultLogo } from './components/NemVaultLogo';
+import { NodesView } from './components/NodesView';
 import { ThroughputChart } from './components/ThroughputChart';
 import { TraktirKopiCard } from './components/TraktirKopiCard';
 import type {
@@ -25,6 +26,7 @@ import type {
   NemBlock,
   NemTransaction,
   NetworkStats,
+  NodesResponse,
   OverviewResponse,
   SearchResult,
   TransactionKind,
@@ -42,7 +44,7 @@ import {
   shortHash,
 } from './utils/format';
 
-type NavTab = 'overview' | 'blocks' | 'transactions' | 'accounts';
+type NavTab = 'overview' | 'blocks' | 'transactions' | 'accounts' | 'nodes';
 type DetailState =
   | { type: 'block'; data: NemBlock }
   | { type: 'transaction'; data: NemTransaction }
@@ -85,6 +87,10 @@ export default function App() {
   const [allBlocks, setAllBlocks] = useState<NemBlock[]>([]);
   const [allTxs, setAllTxs] = useState<NemTransaction[]>([]);
   const [accounts, setAccounts] = useState<NemAccountSummary[]>([]);
+  const [nodesData, setNodesData] = useState<NodesResponse | null>(null);
+  const [nodesLoading, setNodesLoading] = useState(false);
+  const [nodesError, setNodesError] = useState<string | null>(null);
+  const [reconnectingNodeUrl, setReconnectingNodeUrl] = useState<string | null>(null);
   const [chartPoints, setChartPoints] = useState<ChartPoint[]>([]);
   const [unconfirmedCount, setUnconfirmedCount] = useState(0);
   const [coffeeConfig, setCoffeeConfig] = useState<CoffeeConfig>(DEFAULT_COFFEE_CONFIG);
@@ -241,6 +247,71 @@ export default function App() {
     }
   }, [ensureClientEngine, accountFilterText]);
 
+  const loadNodes = useCallback(
+    async (forceRefresh = false) => {
+      setNodesLoading(true);
+      setNodesError(null);
+      if (staticModeRef.current) {
+        setNodesData(ensureClientEngine().getNodes());
+        setNodesLoading(false);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/nodes${forceRefresh ? '?refresh=1' : ''}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          throw new Error('Gagal memuat daftar node dari server.');
+        }
+        const data = (await res.json()) as NodesResponse;
+        setNodesData(data);
+      } catch {
+        setNodesData(ensureClientEngine().getNodes());
+        setNodesError('Tidak dapat memindai node melalui server; menampilkan daftar bawaan.');
+      } finally {
+        setNodesLoading(false);
+      }
+    },
+    [ensureClientEngine],
+  );
+
+  const handleConnectNode = useCallback(
+    async (url?: string) => {
+      setNodesError(null);
+      setReconnectingNodeUrl(url ?? '__auto__');
+      try {
+        const res = await fetch('/api/node/reconnect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(url ? { url } : {}),
+        });
+        const data = (await res.json()) as {
+          connected?: boolean;
+          error?: string;
+          stats?: NetworkStats;
+          nodes?: NodesResponse;
+        };
+        if (!res.ok) {
+          setNodesError(data.error || 'Gagal menyambungkan ke node yang dipilih.');
+          return;
+        }
+        if (data.stats) setStats(data.stats);
+        if (data.nodes) setNodesData(data.nodes);
+        if (!data.connected) {
+          setNodesError(
+            'Tidak ada node publik NEM yang terjangkau saat ini; tetap menggunakan aliran lokal real-time.',
+          );
+        } else {
+          await loadOverview(false);
+        }
+      } catch {
+        setNodesError('Gagal menghubungi server saat menyambung ulang node.');
+      } finally {
+        setReconnectingNodeUrl(null);
+      }
+    },
+    [loadOverview],
+  );
+
   useEffect(() => {
     loadOverview(false);
     fetch('/api/coffee/config')
@@ -255,7 +326,8 @@ export default function App() {
     if (tab === 'blocks') loadBlocks();
     if (tab === 'transactions') loadTransactions();
     if (tab === 'accounts') loadAccounts();
-  }, [tab, loadBlocks, loadTransactions, loadAccounts]);
+    if (tab === 'nodes') loadNodes(false);
+  }, [tab, loadBlocks, loadTransactions, loadAccounts, loadNodes]);
 
   // Real-time stream: SSE when backend exists, browser ticker when on static host (GitHub Pages)
   useEffect(() => {
@@ -466,14 +538,15 @@ export default function App() {
     if (tab === 'blocks') loadBlocks();
     if (tab === 'transactions') loadTransactions();
     if (tab === 'accounts') loadAccounts();
+    if (tab === 'nodes') loadNodes(true);
   };
 
   const sourceLabel =
     stats?.source === 'live-node'
-      ? `Node Publik NEM (${stats.nodeUrl.replace(/^https?:\/\//, '')})`
+      ? `Node Publik NEM — ${stats.nodeName || (nodesData?.activeNodeUrl === stats.nodeUrl ? nodesData.activeNodeName : stats.nodeUrl)}`
       : staticMode
-        ? 'Mode Browser / Statis GitHub'
-        : 'Aliran Lokal Real-Time';
+        ? stats?.nodeName || 'Aliran Lokal Real-Time NemScan Vault (Mode Browser / Statis GitHub)'
+        : stats?.nodeName || 'Aliran Lokal Real-Time NemScan Vault';
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#070B14] dark:text-slate-100">
@@ -503,6 +576,7 @@ export default function App() {
                 ['blocks', 'Blok'],
                 ['transactions', 'Transaksi'],
                 ['accounts', 'Akun'],
+                ['nodes', 'Node'],
               ] as const
             ).map(([key, label]) => {
               const active = tab === key && !detail;
@@ -1143,6 +1217,20 @@ export default function App() {
                 </div>
               </section>
             )}
+
+            {/* Tab 5: Node */}
+            {!detail && tab === 'nodes' && (
+              <NodesView
+                data={nodesData}
+                loading={nodesLoading}
+                reconnectingUrl={reconnectingNodeUrl}
+                error={nodesError}
+                nowTick={nowTick}
+                staticMode={staticMode}
+                onRefreshScan={() => loadNodes(true)}
+                onConnectNode={handleConnectNode}
+              />
+            )}
           </div>
 
           {/* Right Small Sidebar Column: Traktir Kopi */}
@@ -1155,7 +1243,7 @@ export default function App() {
       {/* Quiet Footer */}
       <footer className="mt-12 border-t border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0A101D]">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <p>© 2026 NemScan Vault · Eksplorasi Blok &amp; Transaksi NEM (XEM)</p>
+          <p>© 2026 NemScan Vault v1.1.0 · Eksplorasi Blok &amp; Transaksi NEM (XEM)</p>
           <div className="flex items-center gap-5">
             <button
               type="button"
@@ -1177,6 +1265,13 @@ export default function App() {
               className="hover:text-slate-900 dark:hover:text-white transition-colors"
             >
               Transaksi
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('nodes')}
+              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+            >
+              Node
             </button>
             <a
               href="#traktir-kopi"

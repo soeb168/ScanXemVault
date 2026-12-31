@@ -27,6 +27,7 @@ Setelah GitHub Pages diaktifkan dan workflow selesai berjalan, aplikasi dapat di
 
 - **Eksplorasi Blok & Transaksi Real-Time** — pembaruan otomatis via Server-Sent Events (SSE) saat memakai server backend, atau aliran lokal saat di GitHub Pages.
 - **Koneksi Node Publik NEM NIS1** — mengindeks tinggi blok terbaru dan riwayat transaksi aktif dari mainnet NEM secara langsung (termasuk dukungan pembacaan transaksi multisig).
+- **Menu Node Lengkap (v1.1.0)** — menampilkan nama lengkap node tanpa terpotong, URL/host utuh, protokol, wilayah/peran, latensi, versi server, status koneksi real-time, filter pencarian, pemindaian ulang, serta pemilihan node aktif.
 - **Pencarian Universal** — cari berdasarkan tinggi blok, hash transaksi, maupun alamat dompet `N...`.
 - **Detail Lengkap** — rincian blok, hash sebelumnya, pemanen (harvester), biaya, payload pesan, saldo akun, serta data mentah JSON.
 - **Kolom Traktir Kopi** — pilihan porsi kopi, alamat XEM siap salin (dapat diatur lewat `COFFEE_XEM_ADDRESS`), tampilan kode QR, dan catatan dukungan lokal.

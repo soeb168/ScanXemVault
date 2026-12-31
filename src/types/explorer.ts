@@ -80,6 +80,7 @@ export interface NetworkStats {
   height: number;
   source: DataSourceMode;
   nodeUrl: string;
+  nodeName?: string;
   difficulty: number;
   avgBlockTimeSec: number;
   recentTxCount: number;
@@ -119,3 +120,32 @@ export interface CoffeeNote {
   message: string;
   createdAt: number;
 }
+
+export type NodeStatus = 'online' | 'offline' | 'standby';
+
+export interface NemNodeInfo {
+  id: string;
+  name: string;
+  url: string;
+  host: string;
+  protocol: 'HTTPS' | 'HTTP' | 'LOCAL';
+  region: string;
+  role: string;
+  status: NodeStatus;
+  isActive: boolean;
+  height: number | null;
+  latencyMs: number | null;
+  version: string | null;
+  nodeReportedName?: string | null;
+  lastChecked: number;
+  error?: string;
+}
+
+export interface NodesResponse {
+  activeNodeUrl: string;
+  activeNodeName: string;
+  source: DataSourceMode;
+  lastUpdated: number;
+  nodes: NemNodeInfo[];
+}
+

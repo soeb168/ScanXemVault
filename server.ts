@@ -10,8 +10,10 @@ import type {
   NemAccountDetail,
   NemAccountSummary,
   NemBlock,
+  NemNodeInfo,
   NemTransaction,
   NetworkStats,
+  NodesResponse,
   TransactionKind,
 } from './src/types/explorer.ts';
 
@@ -22,14 +24,117 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const NEM_GENESIS_EPOCH_MS = Date.UTC(2015, 2, 29, 0, 6, 25); // 2015-03-29T00:06:25Z
-const PUBLIC_NODES = [
-  process.env.NEM_NODE_URL,
-  'https://bigalice3.nem.ninja:7891',
-  'http://bigalice3.nem.ninja:7890',
-  'http://hugealice3.nem.ninja:7890',
-  'http://alice3.nem.ninja:7890',
-  'http://go.nem.ninja:7890',
-].filter((v): v is string => Boolean(v && v.trim()));
+
+interface ConfiguredNodeMeta {
+  id: string;
+  name: string;
+  url: string;
+  host: string;
+  protocol: 'HTTPS' | 'HTTP' | 'LOCAL';
+  region: string;
+  role: string;
+}
+
+const LOCAL_FALLBACK_NODE: ConfiguredNodeMeta = {
+  id: 'local-stream',
+  name: 'Aliran Lokal Real-Time NemScan Vault (Cadangan Internal)',
+  url: 'local://nemscan-vault-stream',
+  host: 'localhost (mesin server internal)',
+  protocol: 'LOCAL',
+  region: 'Lokal / Internal',
+  role: 'Fallback Real-Time',
+};
+
+function parseSafeNodeUrl(raw?: string): string | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+const CUSTOM_NODE_URL = parseSafeNodeUrl(process.env.NEM_NODE_URL);
+
+const DEFAULT_PUBLIC_NODES: ConfiguredNodeMeta[] = [
+  {
+    id: 'bigalice3-https',
+    name: 'NEM NIS1 Mainnet — BigAlice 3 (HTTPS Aman)',
+    url: 'https://bigalice3.nem.ninja:7891',
+    host: 'bigalice3.nem.ninja:7891',
+    protocol: 'HTTPS',
+    region: 'Global · Foundation',
+    role: 'Node Publik Utama',
+  },
+  {
+    id: 'bigalice3-http',
+    name: 'NEM NIS1 Mainnet — BigAlice 3 (HTTP NIS)',
+    url: 'http://bigalice3.nem.ninja:7890',
+    host: 'bigalice3.nem.ninja:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Node Publik Cadangan',
+  },
+  {
+    id: 'hugealice3-http',
+    name: 'NEM NIS1 Mainnet — HugeAlice 3 (Arsip Penuh)',
+    url: 'http://hugealice3.nem.ninja:7890',
+    host: 'hugealice3.nem.ninja:7890',
+    protocol: 'HTTP',
+    region: 'Global · Arsip',
+    role: 'Node Arsip Cadangan',
+  },
+  {
+    id: 'alice3-http',
+    name: 'NEM NIS1 Mainnet — Alice 3 (Foundation)',
+    url: 'http://alice3.nem.ninja:7890',
+    host: 'alice3.nem.ninja:7890',
+    protocol: 'HTTP',
+    region: 'Global · Foundation',
+    role: 'Node Publik Cadangan',
+  },
+  {
+    id: 'go-nem-ninja',
+    name: 'NEM NIS1 Mainnet — Go NEM Ninja Gateway',
+    url: 'http://go.nem.ninja:7890',
+    host: 'go.nem.ninja:7890',
+    protocol: 'HTTP',
+    region: 'Global · Gateway',
+    role: 'Gateway Publik',
+  },
+];
+
+const CONFIGURED_NODES: ConfiguredNodeMeta[] = (() => {
+  const list: ConfiguredNodeMeta[] = [];
+  if (CUSTOM_NODE_URL) {
+    const parsed = new URL(CUSTOM_NODE_URL);
+    list.push({
+      id: 'custom-env',
+      name: `NEM NIS1 Node Kustom — ${parsed.host} (NEM_NODE_URL)`,
+      url: CUSTOM_NODE_URL,
+      host: parsed.host,
+      protocol: parsed.protocol === 'https:' ? 'HTTPS' : 'HTTP',
+      region: 'Kustom (ENV)',
+      role: 'Node Utama Kustom',
+    });
+  }
+  for (const node of DEFAULT_PUBLIC_NODES) {
+    if (!list.some((item) => item.url === node.url)) {
+      list.push(node);
+    }
+  }
+  return list;
+})();
+
+const PUBLIC_NODES = CONFIGURED_NODES.map((n) => n.url);
+
+function getNodeDisplayName(url: string): string {
+  const found = CONFIGURED_NODES.find((n) => n.url === url);
+  if (found) return found.name;
+  return LOCAL_FALLBACK_NODE.name;
+}
 
 const COFFEE_ADDRESS =
   process.env.COFFEE_XEM_ADDRESS || 'NB2XEM7KOPISUPPORT2026NEMSCANINDONESIA9Q';
@@ -563,8 +668,11 @@ async function fetchLiveAccountTransfers(nodeUrl: string): Promise<NemTransactio
   );
 }
 
-async function tryConnectPublicNode(): Promise<boolean> {
-  for (const nodeUrl of PUBLIC_NODES) {
+async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
+  const candidates = preferredUrl
+    ? [preferredUrl]
+    : PUBLIC_NODES;
+  for (const nodeUrl of candidates) {
     try {
       const heightResp = (await fetchJsonWithTimeout(`${nodeUrl}/chain/height`, undefined, 2200)) as {
         height?: number;
@@ -619,6 +727,7 @@ async function tryConnectPublicNode(): Promise<boolean> {
 
         refreshConfirmations();
         lastUpdated = Date.now();
+        cachedNodeScan = null;
         return true;
       }
     } catch {
@@ -626,6 +735,105 @@ async function tryConnectPublicNode(): Promise<boolean> {
     }
   }
   return false;
+}
+
+interface RawNisNodeInfo {
+  identity?: { name?: string };
+  metaData?: { version?: string; application?: string };
+}
+
+let cachedNodeScan: { data: NodesResponse; at: number } | null = null;
+
+async function probeSingleNode(meta: ConfiguredNodeMeta): Promise<NemNodeInfo> {
+  const checkedAt = Date.now();
+  const isActive = sourceMode === 'live-node' && activeNodeUrl === meta.url;
+  const start = Date.now();
+  try {
+    const heightResp = (await fetchJsonWithTimeout(`${meta.url}/chain/height`, undefined, 2200)) as {
+      height?: number;
+    };
+    const latencyMs = Date.now() - start;
+    const height = typeof heightResp?.height === 'number' ? heightResp.height : null;
+
+    let version: string | null = null;
+    let nodeReportedName: string | null = null;
+    try {
+      const infoResp = (await fetchJsonWithTimeout(
+        `${meta.url}/node/info`,
+        undefined,
+        1500,
+      )) as RawNisNodeInfo;
+      if (infoResp?.metaData?.version) version = infoResp.metaData.version;
+      if (infoResp?.identity?.name) nodeReportedName = infoResp.identity.name;
+    } catch {
+      // Optional /node/info endpoint may be disabled on some public nodes
+    }
+
+    return {
+      ...meta,
+      status: height !== null ? 'online' : 'standby',
+      isActive,
+      height,
+      latencyMs,
+      version,
+      nodeReportedName,
+      lastChecked: checkedAt,
+    };
+  } catch (err) {
+    return {
+      ...meta,
+      status: 'offline',
+      isActive,
+      height: isActive ? currentHeight : null,
+      latencyMs: null,
+      version: null,
+      nodeReportedName: null,
+      lastChecked: checkedAt,
+      error: err instanceof Error && err.name === 'AbortError' ? 'Waktu tunggu habis' : 'Tidak terjangkau',
+    };
+  }
+}
+
+async function scanAllNodes(forceRefresh = false): Promise<NodesResponse> {
+  const now = Date.now();
+  if (!forceRefresh && cachedNodeScan && now - cachedNodeScan.at < 15_000) {
+    // Keep active flags synced even when returning cached probe data
+    return {
+      ...cachedNodeScan.data,
+      activeNodeUrl,
+      activeNodeName: getNodeDisplayName(activeNodeUrl),
+      source: sourceMode,
+      nodes: cachedNodeScan.data.nodes.map((n) => ({
+        ...n,
+        isActive:
+          n.id === LOCAL_FALLBACK_NODE.id
+            ? sourceMode === 'simulated-stream'
+            : sourceMode === 'live-node' && activeNodeUrl === n.url,
+      })),
+    };
+  }
+
+  const probedPublic = await Promise.all(CONFIGURED_NODES.map((meta) => probeSingleNode(meta)));
+  const localEntry: NemNodeInfo = {
+    ...LOCAL_FALLBACK_NODE,
+    status: sourceMode === 'simulated-stream' ? 'online' : 'standby',
+    isActive: sourceMode === 'simulated-stream',
+    height: currentHeight,
+    latencyMs: 1,
+    version: 'NIS1-Stream',
+    nodeReportedName: 'NemScan Vault Local Stream',
+    lastChecked: now,
+  };
+
+  const payload: NodesResponse = {
+    activeNodeUrl,
+    activeNodeName: getNodeDisplayName(activeNodeUrl),
+    source: sourceMode,
+    lastUpdated: now,
+    nodes: [...probedPublic, localEntry],
+  };
+  cachedNodeScan = { data: payload, at: now };
+  return payload;
 }
 
 function getAllTransactions(): NemTransaction[] {
@@ -678,6 +886,7 @@ function buildStats(): NetworkStats {
     height: currentHeight,
     source: sourceMode,
     nodeUrl: activeNodeUrl,
+    nodeName: getNodeDisplayName(activeNodeUrl),
     difficulty: currentDifficulty,
     avgBlockTimeSec,
     recentTxCount,
@@ -894,14 +1103,48 @@ app.get('/api/coffee/config', (_req: Request, res: Response) => {
   });
 });
 
-app.post('/api/node/reconnect', async (_req: Request, res: Response) => {
-  const connected = await tryConnectPublicNode();
+app.get('/api/nodes', async (req: Request, res: Response) => {
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  try {
+    const data = await scanAllNodes(forceRefresh);
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: 'Gagal memindai daftar node NEM.' });
+  }
+});
+
+app.post('/api/node/reconnect', async (req: Request, res: Response) => {
+  const requestedUrl =
+    typeof req.body?.url === 'string' ? req.body.url.trim() : undefined;
+
+  if (requestedUrl === LOCAL_FALLBACK_NODE.url) {
+    initializeSimulatedChain();
+    cachedNodeScan = null;
+    broadcastEvent('source', { stats: buildStats() });
+    res.json({
+      connected: true,
+      stats: buildStats(),
+      nodes: await scanAllNodes(false),
+    });
+    return;
+  }
+
+  if (requestedUrl && !PUBLIC_NODES.includes(requestedUrl)) {
+    res.status(400).json({ error: 'URL node tidak terdaftar dalam konfigurasi server.' });
+    return;
+  }
+
+  const connected = await tryConnectPublicNode(requestedUrl);
   if (!connected && blocks.length === 0) {
     initializeSimulatedChain();
+  }
+  if (connected) {
+    broadcastEvent('source', { stats: buildStats() });
   }
   res.json({
     connected,
     stats: buildStats(),
+    nodes: await scanAllNodes(false),
   });
 });
 

@@ -1,0 +1,6 @@
+{
+  "name": "NemScan",
+  "description": "Eksplorasi blok dan pelacakan transaksi jaringan NEM (XEM) secara real-time dengan tampilan modern dan kolom dukungan traktir kopi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

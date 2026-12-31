@@ -669,9 +669,32 @@ async function fetchLiveAccountTransfers(nodeUrl: string): Promise<NemTransactio
 }
 
 async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
-  const candidates = preferredUrl
-    ? [preferredUrl]
-    : PUBLIC_NODES;
+  let candidates: string[];
+  if (preferredUrl) {
+    candidates = [preferredUrl];
+  } else {
+    // Probe all configured nodes in parallel and try the fastest online ones first
+    const probed = await Promise.all(
+      PUBLIC_NODES.map(async (url) => {
+        const start = Date.now();
+        try {
+          const resp = (await fetchJsonWithTimeout(`${url}/chain/height`, undefined, 1800)) as {
+            height?: number;
+          };
+          if (typeof resp?.height === 'number' && resp.height > 0) {
+            return { url, latencyMs: Date.now() - start };
+          }
+        } catch {
+          // Ignore unreachable node during latency ranking
+        }
+        return null;
+      }),
+    );
+    candidates = probed
+      .filter((item): item is { url: string; latencyMs: number } => item !== null)
+      .sort((a, b) => a.latencyMs - b.latencyMs)
+      .map((item) => item.url);
+  }
   for (const nodeUrl of candidates) {
     try {
       const heightResp = (await fetchJsonWithTimeout(`${nodeUrl}/chain/height`, undefined, 2200)) as {
@@ -825,12 +848,23 @@ async function scanAllNodes(forceRefresh = false): Promise<NodesResponse> {
     lastChecked: now,
   };
 
+  const allNodes = [...probedPublic, localEntry].sort((a, b) => {
+    const aOnline = a.status === 'online' || a.isActive ? 1 : 0;
+    const bOnline = b.status === 'online' || b.isActive ? 1 : 0;
+    if (aOnline !== bOnline) return bOnline - aOnline;
+    const aLat = a.latencyMs ?? Number.MAX_SAFE_INTEGER;
+    const bLat = b.latencyMs ?? Number.MAX_SAFE_INTEGER;
+    if (aLat !== bLat) return aLat - bLat;
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    return (b.height ?? 0) - (a.height ?? 0);
+  });
+
   const payload: NodesResponse = {
     activeNodeUrl,
     activeNodeName: getNodeDisplayName(activeNodeUrl),
     source: sourceMode,
     lastUpdated: now,
-    nodes: [...probedPublic, localEntry],
+    nodes: allNodes,
   };
   cachedNodeScan = { data: payload, at: now };
   return payload;

@@ -16,8 +16,8 @@ Setelah GitHub Pages diaktifkan dan workflow selesai berjalan, aplikasi dapat di
 
 1. Push proyek ini ke branch `main` di GitHub.
 2. Buka tab **Settings → Pages** di repositori GitHub Anda.
-3. Pada bagian **Build and deployment → Source**, pilih **GitHub Actions**.
-4. Workflow `.github/workflows/deploy.yml` akan otomatis menjalankan `npm run build` dan menerbitkan isi folder `dist/` ke alamat `github.io` Anda.
+3. Pada bagian **Build and deployment → Source**, pilih **Deploy from a branch**, lalu pilih cabang **`gh-pages`** dan folder **`/ (root)`**.
+4. Workflow `.github/workflows/deploy.yml` akan otomatis menjalankan `npm run build` dan mem-push isi folder `dist/` ke cabang `gh-pages`.
 
 > **Catatan teknis:** GitHub Pages hanya menjalankan situs statis (tanpa server Node.js/Express). Ketika dibuka di domain `github.io`, NemScan Vault otomatis beralih ke mesin real-time lokal di browser sehingga tampilan blok, transaksi, grafik, pencarian, dan **Traktir Kopi** tetap berjalan normal. Jika ingin terhubung langsung ke node publik mainnet NEM (`hugealice3.nem.ninja:7890` / `NEM_NODE_URL`), jalankan aplikasi di hosting full-stack Node.js (misalnya Cloud Run, Railway, atau Render).
 

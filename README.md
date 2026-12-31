@@ -4,25 +4,11 @@ Eksplorasi blok dan pelacakan transaksi jaringan **NEM (XEM)** secara real-time 
 
 ---
 
-## Alamat Web Setelah Push ke GitHub (GitHub Pages)
+## Alamat Web Aktif (GitHub Pages)
 
-Setelah repositori ini di-push ke GitHub dan GitHub Pages diaktifkan, alamat web aktifnya akan mengikuti format berikut:
+Setelah GitHub Pages diaktifkan dan workflow selesai berjalan, aplikasi dapat diakses di:
 
-```text
-https://<username-github>.github.io/<nama-repo>/
-```
-
-Contoh jika username Anda `budi` dan nama repositori `nemscan-vault`:
-
-```text
-https://budi.github.io/nemscan-vault/
-```
-
-Jika repositori dinamai `<username-github>.github.io`, alamat webnya langsung:
-
-```text
-https://<username-github>.github.io/
-```
+**https://soeb168.github.io/ScanXemVault/**
 
 > Alamat web hasil deploy juga akan tampil otomatis di tab **Actions → Deploy NemScan Vault to GitHub Pages → Summary** setelah proses build selesai.
 

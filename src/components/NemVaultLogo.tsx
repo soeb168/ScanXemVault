@@ -10,16 +10,16 @@ export function NemVaultLogo({ size = 192 }: { size?: number }) {
         className="relative flex items-center justify-center"
         style={{ width: size, height: size }}
       >
-        {/* Subtle pulsing quantum shield halo (non-rotating) */}
+        {/* Subtle static quantum shield halo */}
         <div
           aria-hidden="true"
-          className="absolute inset-2 rounded-full bg-teal-500/15 dark:bg-teal-400/15 blur-2xl nem-ring-pulse"
+          className="absolute inset-2 rounded-full bg-teal-500/12 dark:bg-teal-400/12 blur-2xl"
         />
 
-        {/* Soft expanding concentric shield rings (non-rotating) */}
+        {/* Static concentric shield rings */}
         <svg
           viewBox="0 0 220 220"
-          className="absolute inset-0 w-full h-full nem-ring-pulse pointer-events-none"
+          className="absolute inset-0 w-full h-full pointer-events-none"
           aria-hidden="true"
         >
           <circle
@@ -41,8 +41,8 @@ export function NemVaultLogo({ size = 192 }: { size?: number }) {
           />
         </svg>
 
-        {/* Perfectly fitted moving (floating, NOT rotating) XEM logo */}
-        <div className="relative nem-logo-float w-[70%] h-[70%] rounded-3xl bg-white shadow-[0_14px_34px_rgba(13,148,136,0.25)] border border-slate-200/80 dark:border-slate-700/80 p-3 flex items-center justify-center overflow-hidden">
+        {/* Perfectly fitted static XEM logo */}
+        <div className="relative w-[70%] h-[70%] rounded-3xl bg-white shadow-[0_14px_34px_rgba(13,148,136,0.22)] border border-slate-200/80 dark:border-slate-700/80 p-3 flex items-center justify-center overflow-hidden">
           <div className="relative w-full h-full overflow-hidden flex items-center justify-center">
             <img
               src={USER_XEM_LOGO_SRC}
@@ -65,7 +65,7 @@ export function NemVaultLogo({ size = 192 }: { size?: number }) {
 export function NemSmallMark() {
   return (
     <span
-      className="relative inline-flex items-center justify-center w-7 h-7 rounded-lg bg-white border border-slate-200 dark:border-slate-700 p-0.5 overflow-hidden shrink-0 nem-logo-float-mini"
+      className="relative inline-flex items-center justify-center w-7 h-7 rounded-lg bg-white border border-slate-200 dark:border-slate-700 p-0.5 overflow-hidden shrink-0"
       aria-hidden="true"
     >
       <img

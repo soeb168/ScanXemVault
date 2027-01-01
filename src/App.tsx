@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronRight,
   Clock,
+  Copy,
   Download,
+  Globe,
   Moon,
   Pause,
   Play,
@@ -37,18 +40,22 @@ import type {
 import { ClientChainEngine } from './utils/clientChainEngine';
 import {
   NEM_TOTAL_SUPPLY_XEM,
+  copyToClipboard,
   downloadCsv,
   formatAge,
   formatBytes,
   formatDateTime,
   formatDifficulty,
+  formatMarketCap,
   formatNumber,
+  formatPriceUsd,
   formatSupplyShare,
   formatXem,
   kindColorClass,
   kindLabel,
   shortAddress,
   shortHash,
+  type TimeZoneMode,
 } from './utils/format';
 
 type NavTab = 'overview' | 'blocks' | 'transactions' | 'accounts' | 'nodes';
@@ -119,6 +126,16 @@ export default function App() {
     }
   });
 
+  const [timeZone, setTimeZone] = useState<TimeZoneMode>(() => {
+    try {
+      const saved = localStorage.getItem('nemscan_vault_tz');
+      return saved === 'utc' ? 'utc' : 'local';
+    } catch {
+      return 'local';
+    }
+  });
+  const [copiedTxHash, setCopiedTxHash] = useState<string | null>(null);
+
   const [tab, setTab] = useState<NavTab>('overview');
   const [detail, setDetail] = useState<DetailState>(null);
 
@@ -171,6 +188,8 @@ export default function App() {
   const staticEngineRef = useRef<ClientChainEngine | null>(null);
   const staticModeRef = useRef(staticMode);
   staticModeRef.current = staticMode;
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const deepLinkHandledRef = useRef(false);
 
   const ensureClientEngine = useCallback(() => {
     if (!staticEngineRef.current) {
@@ -191,9 +210,105 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem('nemscan_vault_tz', timeZone);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [timeZone]);
+
+  useEffect(() => {
     const timer = setInterval(() => setNowTick(Date.now()), 5000);
     return () => clearInterval(timer);
   }, []);
+
+  // Keyboard shortcuts: / or Ctrl/Cmd+K focuses search, Esc returns from detail view
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+      if (e.key === '/' && !isInput) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Escape' && detail) {
+        setDetail(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [detail]);
+
+  // Keep browser URL query params synced for shareable deep links
+  useEffect(() => {
+    if (!deepLinkHandledRef.current) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('block');
+      url.searchParams.delete('tx');
+      url.searchParams.delete('account');
+      url.searchParams.delete('tab');
+      if (detail?.type === 'block') {
+        url.searchParams.set('block', String(detail.data.height));
+      } else if (detail?.type === 'transaction') {
+        url.searchParams.set('tx', detail.data.hash);
+      } else if (detail?.type === 'account') {
+        url.searchParams.set('account', detail.data.address);
+      } else if (tab !== 'overview') {
+        url.searchParams.set('tab', tab);
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore history API errors in sandboxed iframes
+    }
+  }, [detail, tab]);
+
+  // Restore deep link from URL once on initial load
+  useEffect(() => {
+    if (deepLinkHandledRef.current || loading) return;
+    deepLinkHandledRef.current = true;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const blockParam = params.get('block');
+      const txParam = params.get('tx');
+      const accountParam = params.get('account');
+      const tabParam = params.get('tab') as NavTab | null;
+      if (blockParam && /^\d+$/.test(blockParam)) {
+        void openBlock(Number(blockParam));
+      } else if (txParam) {
+        void openTransaction(txParam);
+      } else if (accountParam) {
+        void openAccount(accountParam);
+      } else if (
+        tabParam &&
+        (['overview', 'blocks', 'transactions', 'accounts', 'nodes'] as const).includes(tabParam)
+      ) {
+        setTab(tabParam);
+      }
+    } catch {
+      // Ignore URL parse issues
+    }
+  }, [loading]);
+
+  const handleInlineCopy = async (value: string) => {
+    if (await copyToClipboard(value)) {
+      setCopiedTxHash(value);
+      setTimeout(() => {
+        setCopiedTxHash((prev) => (prev === value ? null : prev));
+      }, 1500);
+    }
+  };
 
   const applyClientOverview = useCallback(() => {
     const engine = ensureClientEngine();
@@ -921,12 +1036,19 @@ export default function App() {
                   <div className="relative flex-1 min-w-0">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      ref={searchInputRef}
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Cari tinggi blok, hash transaksi, alamat N…, atau label dompet…"
-                      className="w-full h-12 pl-10 pr-3 rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-slate-700/90 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/35 focus:border-amber-500"
+                      className="w-full h-12 pl-10 pr-12 rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-slate-700/90 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/35 focus:border-amber-500"
                     />
+                    <kbd
+                      aria-hidden="true"
+                      className="hidden sm:inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 rounded pointer-events-none"
+                    >
+                      /
+                    </kbd>
                   </div>
                   <button
                     type="submit"
@@ -942,43 +1064,6 @@ export default function App() {
                     {searchError}
                   </p>
                 )}
-
-                {recentBlocks[0] && recentTxs[0] && !searchError && (
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                    <span>Coba cepat:</span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleSearch(e, String(recentBlocks[0].height))}
-                      className="font-mono tabular-nums text-teal-700 dark:text-teal-400 hover:underline"
-                    >
-                      Blok #{formatNumber(recentBlocks[0].height)}
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleSearch(e, recentTxs[0].hash)}
-                      className="font-mono text-teal-700 dark:text-teal-400 hover:underline"
-                    >
-                      {shortHash(recentTxs[0].hash, 6, 4)}
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleSearch(e, recentTxs[0].sender)}
-                      className="font-mono text-teal-700 dark:text-teal-400 hover:underline"
-                    >
-                      {shortAddress(recentTxs[0].sender, 6, 4)}
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={openMempoolView}
-                      className="font-mono tabular-nums text-amber-600 dark:text-amber-400 hover:underline"
-                    >
-                      {unconfirmedCount} tertunda (mempool)
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -992,6 +1077,33 @@ export default function App() {
 
           {/* Full-width 6-metric network telemetry strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 gap-y-4 pt-6 mt-6 border-t border-slate-200 dark:border-slate-800/90">
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Harga XEM</p>
+              <p className="text-lg font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5 whitespace-nowrap">
+                {stats?.priceUsd ? formatPriceUsd(stats.priceUsd) : '—'}
+              </p>
+              {typeof stats?.priceChange24h === 'number' && (
+                <p
+                  className={`text-[11px] font-mono tabular-nums font-medium mt-0.5 ${
+                    stats.priceChange24h >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {stats.priceChange24h >= 0 ? '▲ +' : '▼ '}
+                  {stats.priceChange24h.toFixed(2)}% (24j)
+                </p>
+              )}
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Kap. Pasar</p>
+              <p className="text-lg font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
+                {stats?.marketCapUsd ? formatMarketCap(stats.marketCapUsd) : '—'}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                Suplai {formatNumber(NEM_TOTAL_SUPPLY_XEM / 1e9, 2)}B XEM
+              </p>
+            </div>
             <div>
               <p className="text-xs text-slate-500 dark:text-slate-400">Tinggi Blok</p>
               <p className="text-lg font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
@@ -1020,19 +1132,6 @@ export default function App() {
               >
                 {formatNumber(unconfirmedCount)} tx
               </button>
-            </div>
-            <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Kesulitan</p>
-              <p className="text-lg font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
-                {stats ? formatDifficulty(stats.difficulty) : '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Total Suplai XEM</p>
-              <p className="text-lg font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
-                {formatNumber(NEM_TOTAL_SUPPLY_XEM / 1e9, 2)}B{' '}
-                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">tetap</span>
-              </p>
             </div>
           </div>
         </section>
@@ -1068,6 +1167,15 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setTimeZone((tz) => (tz === 'utc' ? 'local' : 'utc'))}
+              title="Ubah zona waktu tampilan timestamp"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium transition-colors whitespace-nowrap"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>{timeZone === 'utc' ? 'UTC' : 'Lokal'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setLiveEnabled((v) => !v)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium transition-colors whitespace-nowrap"
             >
@@ -1091,6 +1199,8 @@ export default function App() {
           <BlockDetailView
             block={detail.data}
             latestHeight={stats?.height}
+            timeZone={timeZone}
+            priceUsd={stats?.priceUsd}
             onBack={() => setDetail(null)}
             onOpenTx={openTransaction}
             onOpenAccount={openAccount}
@@ -1100,6 +1210,8 @@ export default function App() {
         {detail?.type === 'transaction' && (
           <TransactionDetailView
             tx={detail.data}
+            timeZone={timeZone}
+            priceUsd={stats?.priceUsd}
             onBack={() => setDetail(null)}
             onOpenBlock={openBlock}
             onOpenAccount={openAccount}
@@ -1108,6 +1220,8 @@ export default function App() {
         {detail?.type === 'account' && (
           <AccountDetailView
             account={detail.data}
+            timeZone={timeZone}
+            priceUsd={stats?.priceUsd}
             onBack={() => setDetail(null)}
             onOpenTx={openTransaction}
             onOpenBlock={openBlock}
@@ -1293,13 +1407,26 @@ export default function App() {
                             Tx
                           </button>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               <button
                                 type="button"
                                 onClick={() => openTransaction(tx.hash)}
                                 className="font-mono text-xs sm:text-sm font-medium text-teal-700 dark:text-teal-400 hover:underline truncate"
                               >
                                 {shortHash(tx.hash, 8, 6)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleInlineCopy(tx.hash)}
+                                title="Salin hash transaksi"
+                                aria-label="Salin hash transaksi"
+                                className="p-0.5 rounded text-slate-400 hover:text-teal-700 dark:hover:text-amber-400 transition-colors shrink-0"
+                              >
+                                {copiedTxHash === tx.hash ? (
+                                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
                               </button>
                               <span className={`text-[11px] font-medium whitespace-nowrap ${kindColorClass(tx.kind)}`}>
                                 {kindLabel(tx.kind)}

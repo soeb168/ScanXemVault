@@ -38,15 +38,49 @@ export function formatAge(timestampMs: number, nowMs: number = Date.now()): stri
   return `${diffDay} hari lalu`;
 }
 
-export function formatDateTime(timestampMs: number): string {
-  return new Intl.DateTimeFormat('id-ID', {
+export type TimeZoneMode = 'local' | 'utc';
+
+export function formatDateTime(timestampMs: number, timeZone: TimeZoneMode = 'local'): string {
+  const formatted = new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    timeZone: timeZone === 'utc' ? 'UTC' : undefined,
   }).format(new Date(timestampMs));
+  return timeZone === 'utc' ? `${formatted} UTC` : formatted;
+}
+
+export function formatPriceUsd(priceUsd: number): string {
+  if (!Number.isFinite(priceUsd) || priceUsd <= 0) return '—';
+  if (priceUsd < 0.01) return `$${priceUsd.toFixed(6)}`;
+  if (priceUsd < 1) return `$${priceUsd.toFixed(4)}`;
+  return `$${priceUsd.toFixed(2)}`;
+}
+
+export function formatMarketCap(usd: number): string {
+  if (!Number.isFinite(usd) || usd <= 0) return '—';
+  if (usd >= 1e9) return `$${(usd / 1e9).toFixed(2)}B`;
+  if (usd >= 1e6) return `$${(usd / 1e6).toFixed(2)}M`;
+  if (usd >= 1e3) return `$${(usd / 1e3).toFixed(1)}K`;
+  return `$${usd.toFixed(0)}`;
+}
+
+export function formatUsdValue(xemAmount: number, priceUsd?: number): string | null {
+  if (!priceUsd || !Number.isFinite(priceUsd) || priceUsd <= 0 || !Number.isFinite(xemAmount)) {
+    return null;
+  }
+  const usd = xemAmount * priceUsd;
+  if (usd === 0) return '$0,00';
+  if (usd < 0.01) return '<$0,01';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: usd < 1 ? 4 : 2,
+  }).format(usd);
 }
 
 export function shortHash(hash: string, start = 8, end = 6): string {

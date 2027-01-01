@@ -26,12 +26,14 @@ import {
   formatDifficulty,
   formatNumber,
   formatSupplyShare,
+  formatUsdValue,
   formatXem,
   kindColorClass,
   kindLabel,
   shortAddress,
   shortHash,
   typeCodeDescription,
+  type TimeZoneMode,
 } from '../utils/format';
 
 function CopyInline({ value, label }: { value: string; label?: string }) {
@@ -95,6 +97,8 @@ function BackHeader({ title, subtitle, onBack, rightSlot }: BackHeaderProps) {
 export function BlockDetailView({
   block,
   latestHeight,
+  timeZone = 'local',
+  priceUsd,
   onBack,
   onOpenTx,
   onOpenAccount,
@@ -102,6 +106,8 @@ export function BlockDetailView({
 }: {
   block: NemBlock;
   latestHeight?: number;
+  timeZone?: TimeZoneMode;
+  priceUsd?: number;
   onBack: () => void;
   onOpenTx: (hash: string) => void;
   onOpenAccount: (address: string) => void;
@@ -110,6 +116,7 @@ export function BlockDetailView({
   const [showFullSig, setShowFullSig] = useState(false);
   const canNext = latestHeight ? block.height < latestHeight : false;
   const confirmations = latestHeight ? Math.max(1, latestHeight - block.height + 1) : 1;
+  const volumeUsd = formatUsdValue(block.totalVolumeXem, priceUsd);
 
   const handleExportTxs = () => {
     downloadCsv(
@@ -133,7 +140,7 @@ export function BlockDetailView({
       <div className="bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/90 rounded-2xl p-5 sm:p-6">
         <BackHeader
           title={`Blok #${formatNumber(block.height)}`}
-          subtitle={`${formatDateTime(block.timestamp)} · ${formatAge(block.timestamp)} · ${formatNumber(confirmations)} konfirmasi`}
+          subtitle={`${formatDateTime(block.timestamp, timeZone)} · ${formatAge(block.timestamp)} · ${formatNumber(confirmations)} konfirmasi`}
           onBack={onBack}
           rightSlot={
             <div className="flex items-center gap-1.5">
@@ -172,6 +179,11 @@ export function BlockDetailView({
             <p className="text-lg font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
               {formatXem(block.totalVolumeXem)} XEM
             </p>
+            {volumeUsd && (
+              <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                ≈ {volumeUsd}
+              </p>
+            )}
           </div>
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Imbalan / Biaya</p>
@@ -364,11 +376,15 @@ export function BlockDetailView({
 
 export function TransactionDetailView({
   tx,
+  timeZone = 'local',
+  priceUsd,
   onBack,
   onOpenBlock,
   onOpenAccount,
 }: {
   tx: NemTransaction;
+  timeZone?: TimeZoneMode;
+  priceUsd?: number;
   onBack: () => void;
   onOpenBlock: (height: number) => void;
   onOpenAccount: (address: string) => void;
@@ -386,6 +402,11 @@ export function TransactionDetailView({
 
   const feeRatio =
     tx.amountXem > 0 ? `${formatNumber((tx.feeXem / tx.amountXem) * 100, 4)}%` : '—';
+  const amountUsd = formatUsdValue(tx.amountXem, priceUsd);
+  const feeUsd = formatUsdValue(tx.feeXem, priceUsd);
+  const rawSignatures = Array.isArray((tx.raw as { signatures?: unknown[] } | undefined)?.signatures)
+    ? ((tx.raw as { signatures: Array<{ otherAccount?: string; otherHash?: { data?: string } }> }).signatures)
+    : [];
 
   return (
     <div className="bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-6">
@@ -414,6 +435,11 @@ export function TransactionDetailView({
           <p className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-white whitespace-nowrap">
             {formatXem(tx.amountXem, 4)} XEM
           </p>
+          {amountUsd && (
+            <p className="font-mono tabular-nums text-[11px] text-amber-700 dark:text-amber-300 whitespace-nowrap">
+              ≈ {amountUsd}
+            </p>
+          )}
           <p className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
             Biaya {formatXem(tx.feeXem, 4)}
           </p>
@@ -471,13 +497,13 @@ export function TransactionDetailView({
         <div className="py-3 grid sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
           <dt className="text-slate-500 dark:text-slate-400">Waktu Transaksi</dt>
           <dd className="text-slate-900 dark:text-slate-100 tabular-nums">
-            {formatDateTime(tx.timestamp)} · {formatAge(tx.timestamp)}
+            {formatDateTime(tx.timestamp, timeZone)} · {formatAge(tx.timestamp)}
           </dd>
         </div>
         <div className="py-3 grid sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
           <dt className="text-slate-500 dark:text-slate-400">Batas Waktu (Deadline)</dt>
           <dd className="text-slate-700 dark:text-slate-300 tabular-nums text-xs font-mono">
-            {formatDateTime(tx.deadline)}
+            {formatDateTime(tx.deadline, timeZone)}
           </dd>
         </div>
         <div className="py-3 grid sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
@@ -493,6 +519,11 @@ export function TransactionDetailView({
           <dt className="text-slate-500 dark:text-slate-400">Jumlah Transfer</dt>
           <dd className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
             {formatXem(tx.amountXem, 6)} XEM
+            {amountUsd && (
+              <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                (≈ {amountUsd})
+              </span>
+            )}
           </dd>
         </div>
         <div className="py-3 grid sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
@@ -500,10 +531,39 @@ export function TransactionDetailView({
           <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
             {formatXem(tx.feeXem, 6)} XEM{' '}
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              (Rasio biaya: {feeRatio})
+              ({feeUsd ? `≈ ${feeUsd} · ` : ''}Rasio biaya: {feeRatio})
             </span>
           </dd>
         </div>
+        {rawSignatures.length > 0 && (
+          <div className="py-3 grid sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+            <dt className="text-slate-500 dark:text-slate-400">
+              Penanda Tangan Multisig ({rawSignatures.length})
+            </dt>
+            <dd className="space-y-1.5">
+              {rawSignatures.map((sig, i) => (
+                <div key={i} className="font-mono text-xs flex flex-wrap items-center gap-1.5 break-all">
+                  {sig.otherAccount ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAccount(sig.otherAccount!)}
+                      className="text-teal-700 dark:text-amber-400 hover:underline"
+                    >
+                      {sig.otherAccount}
+                    </button>
+                  ) : (
+                    <span className="text-slate-500">Penanda tangan #{i + 1}</span>
+                  )}
+                  {sig.otherHash?.data && (
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      · Hash inner: {shortHash(sig.otherHash.data, 10, 6)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </dd>
+          </div>
+        )}
         {tx.mosaicName && (
           <div className="py-3 grid sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
             <dt className="text-slate-500 dark:text-slate-400">Aset Mosaik</dt>
@@ -571,12 +631,16 @@ export function TransactionDetailView({
 
 export function AccountDetailView({
   account,
+  timeZone = 'local',
+  priceUsd,
   onBack,
   onOpenTx,
   onOpenBlock,
   onOpenAccount,
 }: {
   account: NemAccountDetail;
+  timeZone?: TimeZoneMode;
+  priceUsd?: number;
   onBack: () => void;
   onOpenTx: (hash: string) => void;
   onOpenBlock: (height: number) => void;
@@ -587,6 +651,8 @@ export function AccountDetailView({
   const [txSearch, setTxSearch] = useState('');
   const [hideZeroXem, setHideZeroXem] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const balanceUsd = formatUsdValue(account.balanceXem, priceUsd);
+  const vestedUsd = formatUsdValue(account.vestedBalanceXem, priceUsd);
 
   const filteredTxs = useMemo(() => {
     const q = txSearch.trim().toLowerCase().replace(/-/g, '');
@@ -727,6 +793,7 @@ export function AccountDetailView({
               {formatXem(account.balanceXem)}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+              {balanceUsd ? `≈ ${balanceUsd} · ` : ''}
               {formatSupplyShare(account.balanceXem)} suplai
             </p>
           </div>
@@ -736,6 +803,7 @@ export function AccountDetailView({
               {formatXem(account.vestedBalanceXem)}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+              {vestedUsd ? `≈ ${vestedUsd} · ` : ''}
               {vestedRatio} dari saldo
             </p>
           </div>
@@ -770,7 +838,7 @@ export function AccountDetailView({
           <div className="flex flex-wrap items-center gap-2">
             <dt className="text-slate-500 dark:text-slate-400 min-w-[110px]">Terakhir Aktif:</dt>
             <dd className="text-slate-700 dark:text-slate-300 tabular-nums">
-              {formatDateTime(account.lastActive)} · {formatAge(account.lastActive)}
+              {formatDateTime(account.lastActive, timeZone)} · {formatAge(account.lastActive)}
             </dd>
           </div>
         </dl>

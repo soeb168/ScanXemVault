@@ -92,6 +92,8 @@ export interface NetworkStats {
   totalTrackedAccounts: number;
   lastUpdated: number;
   priceUsd?: number;
+  priceChange24h?: number;
+  marketCapUsd?: number;
 }
 
 export interface OverviewResponse {

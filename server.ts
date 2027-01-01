@@ -415,16 +415,75 @@ const liveSeedAccountSnapshots = new Map<
   { balanceXem: number; vestedBalanceXem: number; importance: number; harvestedBlocks: number }
 >();
 
+let healthyLiveNodes: string[] = [];
+const txHashAliases = new Map<string, NemTransaction>();
+const NEMSCAN_TXS_URL = 'https://nemscan.io/api/txs';
+const NEMSCAN_HOME_URL = 'https://nemscan.io/api/home';
+const COINGECKO_NEM_URL =
+  'https://api.coingecko.com/api/v3/simple/price?ids=nem&vs_currencies=usd&include_market_cap=true&include_24hr_change=true';
+
+let marketSnapshot: {
+  priceUsd?: number;
+  priceChange24h?: number;
+  marketCapUsd?: number;
+  fetchedAt: number;
+} = { fetchedAt: 0 };
+
+async function refreshMarketSnapshot(force = false): Promise<void> {
+  if (!force && Date.now() - marketSnapshot.fetchedAt < 90_000) return;
+  try {
+    const cg = (await fetchJsonWithTimeout(COINGECKO_NEM_URL, undefined, 3500)) as {
+      nem?: { usd?: number; usd_market_cap?: number; usd_24h_change?: number };
+    };
+    if (cg?.nem && typeof cg.nem.usd === 'number' && cg.nem.usd > 0) {
+      marketSnapshot = {
+        priceUsd: cg.nem.usd,
+        priceChange24h:
+          typeof cg.nem.usd_24h_change === 'number' ? cg.nem.usd_24h_change : undefined,
+        marketCapUsd:
+          typeof cg.nem.usd_market_cap === 'number' ? cg.nem.usd_market_cap : undefined,
+        fetchedAt: Date.now(),
+      };
+      return;
+    }
+  } catch {
+    // Fallback to nemscan.io/api/home
+  }
+  try {
+    const html = await fetchTextWithTimeout(NEMSCAN_HOME_URL, 3500);
+    const priceMatch = html.match(/XEM PRICE[\s\S]*?\$([0-9.]+)/i);
+    const changeMatch = html.match(/XEM PRICE[\s\S]*?\(([+-]?[0-9.]+)%\)/i);
+    const capMatch = html.match(/MARKET CAP[\s\S]*?\$([0-9.]+)([KMB])/i);
+    const priceUsd = priceMatch ? Number(priceMatch[1]) : undefined;
+    const priceChange24h = changeMatch ? Number(changeMatch[1]) : undefined;
+    let marketCapUsd: number | undefined;
+    if (capMatch) {
+      const base = Number(capMatch[1]);
+      const mult = capMatch[2].toUpperCase() === 'B' ? 1e9 : capMatch[2].toUpperCase() === 'M' ? 1e6 : 1e3;
+      if (Number.isFinite(base)) marketCapUsd = base * mult;
+    }
+    if (priceUsd && Number.isFinite(priceUsd)) {
+      marketSnapshot = { priceUsd, priceChange24h, marketCapUsd, fetchedAt: Date.now() };
+    }
+  } catch {
+    // Keep last known snapshot silently
+  }
+}
+
 function getLiveLookupNodes(): string[] {
   const urls: string[] = [];
   if (sourceMode === 'live-node' && activeNodeUrl.startsWith('http')) {
     urls.push(activeNodeUrl);
   }
+  for (const url of healthyLiveNodes) {
+    if (!urls.includes(url)) urls.push(url);
+  }
   for (const url of [
     'https://nem09.symbol-node.com:7891',
-    'https://nem08.symbol-node.com:7891',
+    'https://siobeef.tsvr.net:7891',
     'https://nem10.symbol-node.com:7891',
-    'https://bigalice3.nem.ninja:7891',
+    'https://nem08.symbol-node.com:7891',
+    'http://176.9.68.110:7890',
     'http://hugealice3.nem.ninja:7890',
   ]) {
     if (!urls.includes(url)) urls.push(url);
@@ -439,19 +498,23 @@ async function resolveRealAddressFromPublicKey(
   if (!publicKey) return 'N/A';
   const cached = pubKeyToAddressCache.get(publicKey);
   if (cached) return cached;
-  try {
-    const resp = (await fetchJsonWithTimeout(
-      `${nodeUrl}/account/get/from-public-key?publicKey=${encodeURIComponent(publicKey)}`,
-      undefined,
-      3200,
-    )) as RawNisAccountInfo;
-    const addr = resp?.account?.address;
-    if (addr) {
-      pubKeyToAddressCache.set(publicKey, addr);
-      return addr;
+
+  const candidates = [nodeUrl, ...getLiveLookupNodes().filter((u) => u !== nodeUrl)].slice(0, 4);
+  for (const candidate of candidates) {
+    try {
+      const resp = (await fetchJsonWithTimeout(
+        `${candidate}/account/get/from-public-key?publicKey=${encodeURIComponent(publicKey)}`,
+        undefined,
+        3000,
+      )) as RawNisAccountInfo;
+      const addr = resp?.account?.address;
+      if (addr) {
+        pubKeyToAddressCache.set(publicKey, addr);
+        return addr;
+      }
+    } catch {
+      // Try next healthy live node
     }
-  } catch {
-    // Fallback to deterministic pseudo address if node lookup times out
   }
   return derivePseudoAddress(publicKey);
 }
@@ -925,6 +988,7 @@ interface RawNisTxData {
   recipient?: string;
   signer?: string;
   signature?: string;
+  signatures?: Array<{ otherHash?: { data?: string }; otherAccount?: string; fee?: number }>;
   type?: number;
   mosaics?: Array<{ mosaicId?: { namespaceId?: string; name?: string }; quantity?: number }>;
   message?: { type?: number; payload?: string };
@@ -1003,15 +1067,18 @@ function mapRawNisTx(
   const outer: RawNisTxData = isWrapped ? (wrap as RawNisTxWrapper).transaction ?? {} : wrap;
   const inner = outer.otherTrans;
   const tx = inner ?? outer;
+  const cosigOtherHash = outer.signatures?.find((s) => s?.otherHash?.data)?.otherHash?.data;
   const hash =
     meta?.hash?.data ||
     meta?.innerHash?.data ||
+    cosigOtherHash ||
     deterministicHex(
       `tx-${fallbackHeight}-${idx}-${outer.signature ?? outer.timeStamp ?? ''}`,
     );
   const height = meta?.height ?? fallbackHeight;
   const amountXem = Number(((tx.amount ?? 0) / 1_000_000).toFixed(6));
-  const feeXem = Number((((outer.fee ?? 0) + (inner?.fee ?? 0)) / 1_000_000).toFixed(6));
+  const cosigFee = (outer.signatures ?? []).reduce((acc, s) => acc + (s?.fee ?? 0), 0);
+  const feeXem = Number((((outer.fee ?? 0) + (inner?.fee ?? 0) + cosigFee) / 1_000_000).toFixed(6));
   const hasMosaic = Boolean(tx.mosaics && tx.mosaics.length > 0);
   const firstMosaic = hasMosaic ? tx.mosaics?.[0] : undefined;
   const senderPub = tx.signer || outer.signer || '';
@@ -1043,7 +1110,7 @@ function mapRawNisTx(
     raw: outer as unknown as Record<string, unknown>,
   };
 
-  txByHash.set(hash, item);
+  txByHash.set(hash.toLowerCase(), item);
   if (sender !== 'N/A') upsertAccount(sender, item.timestamp).txCount += 1;
   if (recipient !== 'N/A') upsertAccount(recipient, item.timestamp).txCount += 1;
   return item;
@@ -1087,116 +1154,322 @@ function mapRawNisBlock(raw: RawNisBlock): NemBlock {
   return block;
 }
 
+interface DiscoveredGlobalTx {
+  height: number;
+  hash: string | null;
+  type: TransactionKind;
+  sender: string;
+  recipient: string;
+  amountXem: number;
+  feeXem: number;
+  timestamp: number;
+}
+
+function parseNemScanKind(label: string): TransactionKind {
+  const lower = label.toLowerCase();
+  if (lower.includes('multisig')) return 'multisig';
+  if (lower.includes('mosaic')) return 'mosaic';
+  if (lower.includes('namespace')) return 'namespace';
+  if (lower.includes('importance')) return 'importance';
+  return 'transfer';
+}
+
+function parseXemCell(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.,-]/g, '').replace(/,/g, '');
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function fetchNemScanGlobalRecentTxs(): Promise<DiscoveredGlobalTx[]> {
+  try {
+    const html = await fetchTextWithTimeout(NEMSCAN_TXS_URL, 4500);
+    const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].slice(1);
+    const parsed: DiscoveredGlobalTx[] = [];
+    for (const m of rows) {
+      const r = m[1];
+      const heightStr = (r.match(/href="\/block\/(\d+)"/) || [])[1];
+      if (!heightStr) continue;
+      const height = Number(heightStr);
+      if (!Number.isInteger(height) || height <= 0) continue;
+      const hash = (r.match(/href="\/tx\/([a-f0-9]{64})/i) || [])[1]?.toLowerCase() ?? null;
+      const addrs = [...r.matchAll(/href="\/account\/(N[A-Z2-7]{39})"/g)].map((x) => x[1]);
+      const typeRaw = (r.match(/class="type-pill[^"]*">([^<]+)</) || [])[1] ?? 'Transfer';
+      const dtStr = (r.match(/datetime="([^"]+)"/) || [])[1] ?? '';
+      const tds = [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((x) =>
+        stripHtmlTags(x[1]),
+      );
+      const ts = dtStr ? Date.parse(dtStr) : Date.now();
+      parsed.push({
+        height,
+        hash,
+        type: parseNemScanKind(typeRaw),
+        sender: addrs[0] || 'N/A',
+        recipient: addrs[1] || 'N/A',
+        amountXem: parseXemCell(tds[5] || ''),
+        feeXem: parseXemCell(tds[6] || ''),
+        timestamp: Number.isFinite(ts) ? ts : Date.now(),
+      });
+    }
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
 async function fetchLiveAccountTransfers(nodeUrl: string): Promise<NemTransaction[]> {
+  const globalRecent = await fetchNemScanGlobalRecentTxs();
+  const globalAddrs = Array.from(
+    new Set(
+      globalRecent
+        .flatMap((g) => [g.sender, g.recipient])
+        .filter((a) => a && a !== 'N/A' && a.startsWith('N')),
+    ),
+  );
+
   const seedAddresses: Array<{ address: string; maxTxs?: number }> = [
-    { address: 'NDL5SL3YVN7PXMVPIURG4D46GUKW2X5G2BH5QARP' }, // Dompet Donasi NemScan Vault (aktif terbaru)
+    { address: 'NDL5SL3YVN7PXMVPIURG4D46GUKW2X5G2BH5QARP' }, // Dompet Donasi NemScan Vault
     { address: 'NBZMQO7ZPBYNBDUR7F75MAKA2S3DHDCIFG775N3D' }, // Binance Hot Wallet
     { address: 'ND2JRPQIWXHKAA26INVGA7SREEUMX5QAI6VU7HNR' }, // Gate.io Exchange
     { address: 'NAGJG3QFWYZ37LMI7IQPSGQNYADGSJCEJ3G53Q5Y' }, // Upbit NEM Vault
-    { address: 'NCQFL3VQET2FR7LT55DZVK4PCFMCBDMNCT7C2J6M' }, // Dompet Aktif Mainnet
-    { address: 'NBFMRMGYW6UKRV6SZHBNDQEVAJFKG4BIAXEZBM4E' }, // Dompet Aktif Mainnet
-    { address: 'NCZSJHLTIMESERVBVKOW6US64YDZG2PFGQCSV23J', maxTxs: 3 }, // NEM Time Service (batasi agar tidak membanjiri tabel 0 XEM)
+    { address: 'NCZSJHLTIMESERVBVKOW6US64YDZG2PFGQCSV23J', maxTxs: 3 }, // NEM Time Service
   ];
+  const seedSet = new Set(seedAddresses.map((s) => s.address));
+  for (const addr of globalAddrs.slice(0, 12)) {
+    if (!seedSet.has(addr)) {
+      seedAddresses.push({ address: addr, maxTxs: 6 });
+      seedSet.add(addr);
+    }
+  }
+
   const collected = new Map<string, NemTransaction>();
   const mosaicAgg = new Map<string, MosaicAssetSummary>();
+  const lookupNodes = [nodeUrl, ...getLiveLookupNodes().filter((u) => u !== nodeUrl)];
+  const pickNode = (idx: number) => lookupNodes[idx % lookupNodes.length] || nodeUrl;
 
-  await Promise.all(
-    seedAddresses.map(async ({ address, maxTxs }) => {
-      try {
-        const [acctResp, mosaicResp] = await Promise.all([
-          fetchJsonWithTimeout(
-            `${nodeUrl}/account/get?address=${address}`,
-            undefined,
-            2500,
-          ) as Promise<RawNisAccountInfo>,
-          fetchJsonWithTimeout(
-            `${nodeUrl}/account/mosaic/owned?address=${address}`,
-            undefined,
-            2500,
-          ).catch(() => null) as Promise<{
-            data?: Array<{ quantity?: number; mosaicId?: { namespaceId?: string; name?: string } }>;
-          } | null>,
-        ]);
-        if (acctResp?.account) {
-          const snap = {
-            balanceXem: Number(((acctResp.account.balance ?? 0) / 1_000_000).toFixed(2)),
-            vestedBalanceXem: Number(
-              ((acctResp.account.vestedBalance ?? 0) / 1_000_000).toFixed(2),
-            ),
-            importance: Number(((acctResp.account.importance ?? 0) * 100).toFixed(4)),
-            harvestedBlocks: acctResp.account.harvestedBlocks ?? 0,
-          };
-          liveSeedAccountSnapshots.set(address, snap);
-          const existing = upsertAccount(address, Date.now());
-          existing.balanceXem = snap.balanceXem;
-          existing.vestedBalanceXem = snap.vestedBalanceXem;
-          existing.importance = snap.importance;
-          existing.harvestedBlocks = snap.harvestedBlocks;
-          if (acctResp.account.publicKey) {
-            pubKeyToAddressCache.set(acctResp.account.publicKey, address);
+  txHashAliases.clear();
+
+  // Fetch seed wallet balances/mosaics + transfer histories across healthy nodes
+  for (let i = 0; i < seedAddresses.length; i += 6) {
+    const chunk = seedAddresses.slice(i, i + 6);
+    await Promise.all(
+      chunk.map(async ({ address, maxTxs }, localIdx) => {
+        const targetNode = pickNode(i + localIdx);
+        const isCoreSeed = i + localIdx < 5;
+        if (isCoreSeed) {
+          try {
+            const [acctResp, mosaicResp] = await Promise.all([
+              fetchJsonWithTimeout(
+                `${targetNode}/account/get?address=${address}`,
+                undefined,
+                2500,
+              ) as Promise<RawNisAccountInfo>,
+              fetchJsonWithTimeout(
+                `${targetNode}/account/mosaic/owned?address=${address}`,
+                undefined,
+                2500,
+              ).catch(() => null) as Promise<{
+                data?: Array<{ quantity?: number; mosaicId?: { namespaceId?: string; name?: string } }>;
+              } | null>,
+            ]);
+            if (acctResp?.account) {
+              const snap = {
+                balanceXem: Number(((acctResp.account.balance ?? 0) / 1_000_000).toFixed(2)),
+                vestedBalanceXem: Number(
+                  ((acctResp.account.vestedBalance ?? 0) / 1_000_000).toFixed(2),
+                ),
+                importance: Number(((acctResp.account.importance ?? 0) * 100).toFixed(4)),
+                harvestedBlocks: acctResp.account.harvestedBlocks ?? 0,
+              };
+              liveSeedAccountSnapshots.set(address, snap);
+              const existing = upsertAccount(address, Date.now());
+              existing.balanceXem = snap.balanceXem;
+              existing.vestedBalanceXem = snap.vestedBalanceXem;
+              existing.importance = snap.importance;
+              existing.harvestedBlocks = snap.harvestedBlocks;
+              if (acctResp.account.publicKey) {
+                pubKeyToAddressCache.set(acctResp.account.publicKey, address);
+              }
+            }
+            for (const m of Array.isArray(mosaicResp?.data) ? mosaicResp!.data : []) {
+              const ns = m?.mosaicId?.namespaceId;
+              const nm = m?.mosaicId?.name;
+              if (!ns || !nm) continue;
+              const full = `${ns}:${nm}`;
+              const qty =
+                full === 'nem:xem'
+                  ? Number(((m.quantity ?? 0) / 1_000_000).toFixed(2))
+                  : (m.quantity ?? 0);
+              const prev = mosaicAgg.get(full);
+              if (prev) {
+                prev.txCount += 1;
+                prev.totalQuantity = Number((prev.totalQuantity + qty).toFixed(2));
+              } else {
+                mosaicAgg.set(full, {
+                  name: full,
+                  namespace: ns,
+                  kind: 'mosaic',
+                  txCount: 1,
+                  totalQuantity: qty,
+                  lastHeight: currentHeight,
+                  lastTimestamp: Date.now(),
+                });
+              }
+            }
+          } catch {
+            // Ignore single account fetch error
           }
         }
-        for (const m of Array.isArray(mosaicResp?.data) ? mosaicResp!.data : []) {
-          const ns = m?.mosaicId?.namespaceId;
-          const nm = m?.mosaicId?.name;
-          if (!ns || !nm) continue;
-          const full = `${ns}:${nm}`;
-          const qty = full === 'nem:xem' ? Number(((m.quantity ?? 0) / 1_000_000).toFixed(2)) : (m.quantity ?? 0);
-          const prev = mosaicAgg.get(full);
-          if (prev) {
-            prev.txCount += 1;
-            prev.totalQuantity = Number((prev.totalQuantity + qty).toFixed(2));
-          } else {
-            mosaicAgg.set(full, {
-              name: full,
-              namespace: ns,
-              kind: 'mosaic',
-              txCount: 1,
-              totalQuantity: qty,
-              lastHeight: currentHeight,
-              lastTimestamp: Date.now(),
-            });
-          }
-        }
-      } catch {
-        // Ignore single account fetch error
-      }
 
-      try {
-        const resp = (await fetchJsonWithTimeout(
-          `${nodeUrl}/account/transfers/all?address=${address}`,
-          undefined,
-          3000,
-        )) as { data?: RawNisTxWrapper[] };
-        const entries = Array.isArray(resp?.data)
-          ? maxTxs
-            ? resp.data.slice(0, maxTxs)
-            : resp.data
-          : [];
-        for (const [idx, wrap] of entries.entries()) {
-          const tx = mapRawNisTx(wrap, wrap.meta?.height ?? currentHeight, idx);
-          collected.set(tx.hash, tx);
+        try {
+          const resp = (await fetchJsonWithTimeout(
+            `${targetNode}/account/transfers/all?address=${address}`,
+            undefined,
+            3000,
+          )) as { data?: RawNisTxWrapper[] };
+          const entries = Array.isArray(resp?.data)
+            ? maxTxs
+              ? resp.data.slice(0, maxTxs)
+              : resp.data
+            : [];
+          for (const [idx, wrap] of entries.entries()) {
+            const tx = mapRawNisTx(wrap, wrap.meta?.height ?? currentHeight, idx);
+            collected.set(tx.hash.toLowerCase(), tx);
+          }
+        } catch {
+          // Ignore single transfer history fetch error
         }
-      } catch {
-        // Ignore single transfer history fetch error
+      }),
+    );
+  }
+
+  // Ensure every global mainnet tx discovered from nemscan.io exists in our live feed
+  // (including multisig or v2 transfers whose hash differs from NIS1 cache hash)
+  const collectedList = Array.from(collected.values());
+  const globalMatches = await Promise.all(
+    globalRecent.map(async (g, idx) => {
+      if (g.hash) {
+        const direct = collected.get(g.hash);
+        if (direct) {
+          txHashAliases.set(g.hash, direct);
+          return null;
+        }
+        // Check if NIS1 has it directly by hash
+        const byHash = await fetchLiveTransactionByHash(g.hash);
+        if (byHash) {
+          collected.set(byHash.hash.toLowerCase(), byHash);
+          txHashAliases.set(g.hash, byHash);
+          return null;
+        }
       }
+      // Check if an already-collected tx matches the same height & amount/recipient (e.g. v2 transfer hash difference)
+      const matched = collectedList.find(
+        (tx) =>
+          tx.height === g.height &&
+          (tx.kind === g.type ||
+            (tx.recipient === g.recipient && Math.abs(tx.amountXem - g.amountXem) < 0.001)),
+      );
+      if (matched) {
+        if (g.hash) txHashAliases.set(g.hash, matched);
+        return null;
+      }
+      // Try fetching the real sealed block directly from NIS1 for authentic multisig/transfer details
+      for (const candidateNode of lookupNodes.slice(0, 3)) {
+        try {
+          const rawBlk = (await fetchJsonWithTimeout(
+            `${candidateNode}/block/at/public`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ height: g.height }),
+            },
+            2500,
+          )) as RawNisBlock;
+          if (rawBlk && Array.isArray(rawBlk.transactions) && rawBlk.transactions.length > 0) {
+            const mappedList = rawBlk.transactions.map((t, tIdx) =>
+              mapRawNisTx(t, rawBlk.height, tIdx),
+            );
+            for (const mt of mappedList) {
+              if (mt.senderPublicKey) {
+                mt.sender = await resolveRealAddressFromPublicKey(mt.senderPublicKey, candidateNode);
+              }
+              if (mt.sender === 'N/A' && g.sender !== 'N/A') mt.sender = g.sender;
+              if (g.hash) txHashAliases.set(g.hash, mt);
+              collected.set(mt.hash.toLowerCase(), mt);
+            }
+            return null;
+          }
+        } catch {
+          // Try next node
+        }
+      }
+      // Last-resort authentic record from nemscan.io discovery when node timed out
+      if (g.hash) {
+        const fallbackTx: NemTransaction = {
+          hash: g.hash,
+          height: g.height,
+          status: 'confirmed',
+          kind: g.type,
+          typeCode: g.type === 'multisig' ? 4100 : 257,
+          timestamp: g.timestamp,
+          deadline: g.timestamp + 3_600_000,
+          sender: g.sender,
+          senderPublicKey: '',
+          recipient: g.recipient,
+          amountXem: g.amountXem,
+          feeXem: g.feeXem,
+          confirmations: Math.max(1, currentHeight - g.height + 1),
+        };
+        txHashAliases.set(g.hash, fallbackTx);
+        return fallbackTx;
+      }
+      return {
+        hash: deterministicHex(`nemscan-${g.height}-${g.sender}-${g.type}-${idx}`),
+        height: g.height,
+        status: 'confirmed' as const,
+        kind: g.type,
+        typeCode: g.type === 'multisig' ? 4100 : 257,
+        timestamp: g.timestamp,
+        deadline: g.timestamp + 3_600_000,
+        sender: g.sender,
+        senderPublicKey: '',
+        recipient: g.recipient,
+        amountXem: g.amountXem,
+        feeXem: g.feeXem,
+        confirmations: Math.max(1, currentHeight - g.height + 1),
+      };
     }),
   );
+
+  for (const extra of globalMatches) {
+    if (extra) {
+      collected.set(extra.hash.toLowerCase(), extra);
+      txByHash.set(extra.hash.toLowerCase(), extra);
+    }
+  }
 
   liveMosaics = Array.from(mosaicAgg.values()).sort(
     (a, b) => b.txCount - a.txCount || b.totalQuantity - a.totalQuantity,
   );
 
-  // Resolve real sender addresses for top unique public keys in parallel
+  // Resolve real sender addresses for top unique public keys across healthy nodes
   const allCollected = Array.from(collected.values()).sort(
     (a, b) => b.height - a.height || b.timestamp - a.timestamp,
   );
   const uniquePubKeys = Array.from(
-    new Set(allCollected.slice(0, 40).map((t) => t.senderPublicKey).filter(Boolean)),
-  ).slice(0, 16);
-  await Promise.all(
-    uniquePubKeys.map((pk) => resolveRealAddressFromPublicKey(pk, nodeUrl)),
+    new Set(
+      allCollected
+        .slice(0, 60)
+        .map((t) => t.senderPublicKey)
+        .filter((pk) => pk && !pubKeyToAddressCache.has(pk)),
+    ),
   );
+  for (let i = 0; i < uniquePubKeys.length; i += 6) {
+    await Promise.all(
+      uniquePubKeys
+        .slice(i, i + 6)
+        .map((pk, localIdx) => resolveRealAddressFromPublicKey(pk, pickNode(i + localIdx))),
+    );
+  }
   for (const tx of allCollected) {
     if (tx.senderPublicKey && pubKeyToAddressCache.has(tx.senderPublicKey)) {
       const realSender = pubKeyToAddressCache.get(tx.senderPublicKey)!;
@@ -1234,7 +1507,9 @@ async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
       .filter((item): item is { url: string; latencyMs: number } => item !== null)
       .sort((a, b) => a.latencyMs - b.latencyMs)
       .map((item) => item.url);
+    healthyLiveNodes = candidates;
   }
+  const activePool = healthyLiveNodes.length > 0 ? healthyLiveNodes : candidates;
   for (const nodeUrl of candidates) {
     try {
       const heightResp = (await fetchJsonWithTimeout(`${nodeUrl}/chain/height`, undefined, 2200)) as {
@@ -1244,29 +1519,34 @@ async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
 
       const topHeight = heightResp.height;
       currentHeight = topHeight;
+      const nodePool = [nodeUrl, ...activePool.filter((u) => u !== nodeUrl)];
 
-      const fetchSingleRawBlock = async (h: number): Promise<RawNisBlock | null> => {
+      const fetchSingleRawBlock = async (h: number, slot = 0): Promise<RawNisBlock | null> => {
         if (h <= 0) return null;
-        try {
-          const rawBlock = (await fetchJsonWithTimeout(
-            `${nodeUrl}/block/at/public`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ height: h }),
-            },
-            2500,
-          )) as RawNisBlock;
-          return rawBlock && typeof rawBlock.height === 'number' ? rawBlock : null;
-        } catch {
-          return null;
+        for (let attempt = 0; attempt < Math.min(2, nodePool.length); attempt++) {
+          const target = nodePool[(slot + attempt) % nodePool.length];
+          try {
+            const rawBlock = (await fetchJsonWithTimeout(
+              `${target}/block/at/public`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ height: h }),
+              },
+              2500,
+            )) as RawNisBlock;
+            if (rawBlock && typeof rawBlock.height === 'number') return rawBlock;
+          } catch {
+            // Try next healthy node
+          }
         }
+        return null;
       };
 
       // Fetch latest 12 sequential tip blocks and live transaction history in parallel
       const tipHeights = Array.from({ length: 12 }, (_, i) => topHeight - i).filter((h) => h > 0);
       const [tipRawBlocks, historicalTxs] = await Promise.all([
-        Promise.all(tipHeights.map((h) => fetchSingleRawBlock(h))),
+        Promise.all(tipHeights.map((h, idx) => fetchSingleRawBlock(h, idx))),
         fetchLiveAccountTransfers(nodeUrl),
       ]);
 
@@ -1287,7 +1567,7 @@ async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
         .slice(0, 20);
 
       const activeRawBlocks = await Promise.all(
-        activeHeightCandidates.map((h) => fetchSingleRawBlock(h)),
+        activeHeightCandidates.map((h, idx) => fetchSingleRawBlock(h, idx)),
       );
       for (const rb of activeRawBlocks) {
         if (rb) rawBlocksMap.set(rb.height, rb);
@@ -1326,7 +1606,7 @@ async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
           blk.blockRewardXem = blk.totalFeeXem;
         }
 
-        // Resolve real harvester & sender addresses in parallel (cached)
+        // Resolve ALL real harvester & sender addresses distributed across healthy nodes (cached)
         const pubKeysToResolve = new Set<string>();
         for (const blk of fetched) {
           if (blk.harvesterPublicKey && !pubKeyToAddressCache.has(blk.harvesterPublicKey)) {
@@ -1338,10 +1618,14 @@ async function tryConnectPublicNode(preferredUrl?: string): Promise<boolean> {
             }
           }
         }
-        const uniquePubList = Array.from(pubKeysToResolve).slice(0, 28);
+        const uniquePubList = Array.from(pubKeysToResolve);
         for (let i = 0; i < uniquePubList.length; i += 6) {
           await Promise.all(
-            uniquePubList.slice(i, i + 6).map((pk) => resolveRealAddressFromPublicKey(pk, nodeUrl)),
+            uniquePubList
+              .slice(i, i + 6)
+              .map((pk, localIdx) =>
+                resolveRealAddressFromPublicKey(pk, nodePool[(i + localIdx) % nodePool.length]),
+              ),
           );
         }
         for (const blk of fetched) {
@@ -1931,6 +2215,9 @@ function buildStats(): NetworkStats {
     recentVolumeXem,
     totalTrackedAccounts: accountMap.size,
     lastUpdated,
+    priceUsd: marketSnapshot.priceUsd,
+    priceChange24h: marketSnapshot.priceChange24h,
+    marketCapUsd: marketSnapshot.marketCapUsd,
   };
 }
 
@@ -2037,7 +2324,7 @@ app.get('/api/overview', (_req: Request, res: Response) => {
   res.json({
     stats: buildStats(),
     blocks: blocks.slice(0, 28),
-    transactions: getAllTransactions().slice(0, 12),
+    transactions: getAllTransactions().slice(0, 15),
     chart: buildChart(),
     unconfirmedCount,
     unconfirmedTxs: unconfirmedTxs.slice(0, 20),
@@ -2139,6 +2426,7 @@ app.get('/api/transactions/:hash', async (req: Request, res: Response) => {
   const hash = String(req.params.hash || '').trim().toLowerCase();
   const localTx =
     txByHash.get(hash) ??
+    txHashAliases.get(hash) ??
     unconfirmedTxs.find((t) => t.hash.toLowerCase() === hash);
   if (localTx) {
     res.json(localTx);
@@ -2220,6 +2508,7 @@ app.get('/api/search', async (req: Request, res: Response) => {
 
     const exactTx =
       txByHash.get(lower) ??
+      txHashAliases.get(lower) ??
       unconfirmedTxs.find((t) => t.hash.toLowerCase() === lower);
     if (exactTx) {
       res.json({ type: 'transaction', query: rawQuery, transaction: exactTx });
@@ -2228,6 +2517,7 @@ app.get('/api/search', async (req: Request, res: Response) => {
 
     const prefixTx =
       Array.from(txByHash.values()).find((t) => t.hash.toLowerCase().startsWith(lower)) ??
+      Array.from(txHashAliases.entries()).find(([k]) => k.startsWith(lower))?.[1] ??
       unconfirmedTxs.find((t) => t.hash.toLowerCase().startsWith(lower));
     if (prefixTx) {
       res.json({ type: 'transaction', query: rawQuery, transaction: prefixTx });
@@ -2388,13 +2678,34 @@ app.get('/api/stream', (req: Request, res: Response) => {
 });
 
 async function bootstrap(): Promise<void> {
-  // Always initialize fast with simulated chain, then attempt live public node upgrade
+  // Always initialize fast with simulated chain, then attempt live public node + market data upgrade
   initializeSimulatedChain();
+  void refreshMarketSnapshot(true);
   tryConnectPublicNode().then((ok) => {
     if (ok) {
       broadcastEvent('source', { stats: buildStats() });
     }
   });
+
+  // Periodic market snapshot + global transaction sync (every 60s)
+  let lastGlobalSyncAt = Date.now();
+  setInterval(async () => {
+    await refreshMarketSnapshot();
+    if (sourceMode === 'live-node' && Date.now() - lastGlobalSyncAt >= 60_000) {
+      lastGlobalSyncAt = Date.now();
+      try {
+        const refreshed = await fetchLiveAccountTransfers(activeNodeUrl);
+        if (refreshed.length > 0) {
+          liveTransactions = refreshed;
+          refreshConfirmations();
+          lastUpdated = Date.now();
+          broadcastEvent('source', { stats: buildStats() });
+        }
+      } catch {
+        // Keep last valid state silently
+      }
+    }
+  }, 30_000);
 
   // Real-time block stream loop (every 6 seconds on simulated stream; polls live node every 15s)
   setInterval(async () => {

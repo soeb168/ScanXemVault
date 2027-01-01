@@ -179,3 +179,95 @@ export interface NodesResponse {
   nodes: NemNodeInfo[];
 }
 
+export type SupernodeStatus = 'active' | 'inactive' | 'stale';
+
+export interface SupernodeSummary {
+  id: number;
+  name: string;
+  endpoint: string;
+  status: SupernodeStatus;
+}
+
+export interface SupernodePayout {
+  amountXem: number;
+  fromRoundId: number;
+  toRoundId: number;
+  isPaid: boolean;
+  timestamp: string;
+  transactionHash: string;
+}
+
+export interface SupernodeRoundTests {
+  balanceActual?: number;
+  balanceExpected?: number;
+  versionActual?: string;
+  versionExpected?: string;
+  chainHeightActual?: number;
+  chainHeightExpected?: number;
+  bandwidthSpeed?: number;
+  responsivenessMs?: number;
+  computingPowerMs?: number;
+  pingAvgMs?: number;
+  chainPartPass?: boolean;
+  timestamp?: string;
+}
+
+export interface SupernodeDetail extends SupernodeSummary {
+  mainPublicKey: string;
+  remotePublicKey: string;
+  lastPayoutRound: number | null;
+  lastResultsRound: number | null;
+  rewardCount: number;
+  totalRewardsEarnedXem: number;
+  payouts: SupernodePayout[];
+  roundTests: SupernodeRoundTests | null;
+  sourceUrl: string;
+}
+
+export interface SupernodesResponse {
+  sourceUrl: string;
+  filter: SupernodeStatus | 'all';
+  counts: {
+    active: number;
+    inactive: number;
+    stale: number;
+  };
+  lastUpdated: number;
+  nodes: SupernodeSummary[];
+}
+
+export interface NamespaceEntry {
+  namespace: string;
+  rootNamespace: string;
+  creator: string;
+  height: number;
+  timestamp: number;
+  expiredTime: number;
+}
+
+export interface MosaicTransferEntry {
+  hash: string;
+  sender: string;
+  recipient: string;
+  timestamp: number;
+  namespace: string;
+  mosaic: string;
+  quantity: number;
+  div: number;
+}
+
+export interface PollSummary {
+  id: string;
+  address: string;
+  title: string;
+  type: number;
+  doe: number;
+}
+
+export interface PollDetail extends PollSummary {
+  creator: string;
+  description: string;
+  strings: string[];
+  multiple: boolean;
+}
+

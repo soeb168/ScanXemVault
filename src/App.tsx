@@ -21,6 +21,9 @@ import {
 } from './components/DetailViews';
 import { NemSmallMark, NemVaultLogo } from './components/NemVaultLogo';
 import { NodesView } from './components/NodesView';
+import { NsMosaicView } from './components/NsMosaicView';
+import { PollsView } from './components/PollsView';
+import { SupernodesView } from './components/SupernodesView';
 import { ThroughputChart } from './components/ThroughputChart';
 import { TraktirKopiCard } from './components/TraktirKopiCard';
 import type {
@@ -58,7 +61,15 @@ import {
   type TimeZoneMode,
 } from './utils/format';
 
-type NavTab = 'overview' | 'blocks' | 'transactions' | 'accounts' | 'nodes';
+type NavTab =
+  | 'overview'
+  | 'blocks'
+  | 'transactions'
+  | 'accounts'
+  | 'nodes'
+  | 'supernodes'
+  | 'nsmosaics'
+  | 'polls';
 type TxFilterTab = 'all' | 'mempool' | TransactionKind;
 type TxCounts = Record<TxFilterTab, number>;
 type AccountSubTab = 'richlist' | 'harvesters' | 'mosaics';
@@ -292,7 +303,18 @@ export default function App() {
         void openAccount(accountParam);
       } else if (
         tabParam &&
-        (['overview', 'blocks', 'transactions', 'accounts', 'nodes'] as const).includes(tabParam)
+        (
+          [
+            'overview',
+            'blocks',
+            'transactions',
+            'accounts',
+            'nodes',
+            'supernodes',
+            'nsmosaics',
+            'polls',
+          ] as const
+        ).includes(tabParam)
       ) {
         setTab(tabParam);
       }
@@ -889,7 +911,7 @@ export default function App() {
 
   const sourceLabel =
     stats?.source === 'live-node'
-      ? `Node Publik NEM — ${stats.nodeName || (nodesData?.activeNodeUrl === stats.nodeUrl ? nodesData.activeNodeName : stats.nodeUrl)}`
+      ? `Sumber Data — ${stats.nodeName || (nodesData?.activeNodeUrl === stats.nodeUrl ? nodesData.activeNodeName : stats.nodeUrl)}`
       : staticMode
         ? stats?.nodeName || 'Aliran Lokal Real-Time NemScan Vault (Mode Browser)'
         : stats?.nodeName || 'Aliran Lokal Real-Time NemScan Vault';
@@ -985,6 +1007,9 @@ export default function App() {
                 ['transactions', 'Transaksi'],
                 ['accounts', 'Akun'],
                 ['nodes', 'Node'],
+                ['supernodes', 'Supernode'],
+                ['nsmosaics', 'NS & Mosaik'],
+                ['polls', 'Polling'],
               ] as const
             ).map(([key, label]) => {
               const active = tab === key && !detail;
@@ -2213,6 +2238,32 @@ export default function App() {
           />
         )}
 
+        {/* Tab 6: Supernode */}
+        {!detail && tab === 'supernodes' && (
+          <SupernodesView
+            timeZone={timeZone}
+            onSelectTx={(hash) => void openTransaction(hash)}
+          />
+        )}
+
+        {/* Tab 7: NS & Mosaik */}
+        {!detail && tab === 'nsmosaics' && (
+          <NsMosaicView
+            timeZone={timeZone}
+            onSelectAccount={(addr) => void openAccount(addr)}
+            onSelectTx={(hash) => void openTransaction(hash)}
+            onSelectBlock={(h) => void openBlock(h)}
+          />
+        )}
+
+        {/* Tab 8: Polling */}
+        {!detail && tab === 'polls' && (
+          <PollsView
+            timeZone={timeZone}
+            onSelectAccount={(addr) => void openAccount(addr)}
+          />
+        )}
+
         {/* Traktir Kopi — Full-width bottom section above footer */}
         <div className="pt-4">
           <TraktirKopiCard config={coffeeConfig} />
@@ -2273,6 +2324,27 @@ export default function App() {
               className="hover:text-slate-900 dark:hover:text-white transition-colors"
             >
               Node
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('supernodes')}
+              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+            >
+              Supernode
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('nsmosaics')}
+              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+            >
+              NS &amp; Mosaik
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('polls')}
+              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+            >
+              Polling
             </button>
             <a
               href="#traktir-kopi"

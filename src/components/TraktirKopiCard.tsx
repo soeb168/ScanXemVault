@@ -30,7 +30,15 @@ const INITIAL_NOTES: CoffeeNote[] = [
   },
 ];
 
-function DeterministicQr({ seed }: { seed: string }) {
+export function DeterministicQr({
+  seed,
+  sizeClass = 'w-28 h-28',
+  label = 'Kode QR dukungan kopi',
+}: {
+  seed: string;
+  sizeClass?: string;
+  label?: string;
+}) {
   const size = 21;
   const cells = useMemo(() => {
     const grid: boolean[][] = Array.from({ length: size }, () =>
@@ -65,7 +73,7 @@ function DeterministicQr({ seed }: { seed: string }) {
         if (inTopLeft || inTopRight || inBottomLeft) continue;
         hash ^= (r * 31 + c * 17) & 0xff;
         hash = Math.imul(hash, 16777619);
-        grid[r][c] = (Math.abs(hash) % 10) < 5;
+        grid[r][c] = Math.abs(hash) % 10 < 5;
       }
     }
     return grid;
@@ -74,9 +82,9 @@ function DeterministicQr({ seed }: { seed: string }) {
   return (
     <svg
       viewBox={`0 0 ${size} ${size}`}
-      className="w-32 h-32 mx-auto rounded bg-white p-2 border border-slate-200 dark:border-slate-700"
+      className={`${sizeClass} rounded-lg bg-white p-2 border border-slate-200 dark:border-slate-700 shrink-0`}
       role="img"
-      aria-label="Kode QR dukungan kopi"
+      aria-label={label}
     >
       {cells.map((row, r) =>
         row.map((filled, c) =>
@@ -123,7 +131,7 @@ export function TraktirKopiCard({ config }: TraktirKopiCardProps) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(COFFEE_STORAGE_KEY, JSON.stringify(notes.slice(0, 6)));
+      localStorage.setItem(COFFEE_STORAGE_KEY, JSON.stringify(notes.slice(0, 8)));
     } catch {
       // Ignore storage quota errors
     }
@@ -149,7 +157,7 @@ export function TraktirKopiCard({ config }: TraktirKopiCardProps) {
       message: cleanMsg || `Traktir ${selectedTier.label} untuk NemScan Vault.`,
       createdAt: Date.now(),
     };
-    setNotes((prev) => [newNote, ...prev].slice(0, 5));
+    setNotes((prev) => [newNote, ...prev].slice(0, 6));
     setSupporterName('');
     setSupporterMessage('');
     setSentNotice(`Terima kasih, ${cleanName}! Pesan dukunganmu tersimpan.`);
@@ -159,190 +167,225 @@ export function TraktirKopiCard({ config }: TraktirKopiCardProps) {
   const totalCups = notes.reduce((acc, n) => acc + n.cups, 0);
 
   return (
-    <aside
+    <section
       id="traktir-kopi"
       aria-label="Traktir Kopi"
-      className="bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/90 rounded-2xl overflow-hidden lg:sticky lg:top-20"
+      className="bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/90 rounded-2xl overflow-hidden"
     >
-      {/* Editorial minimalist coffee photo */}
-      <div className="relative h-32 w-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
-        {!imgFailed ? (
-          <img
-            src={coffeeCupImg}
-            alt="Secangkir kopi pour-over hangat"
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-center"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-200 to-teal-100 dark:from-slate-800 dark:to-teal-950 text-teal-700 dark:text-teal-300">
-            <Coffee className="w-8 h-8" strokeWidth={1.5} />
+      <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+        {/* Column 1: Coffee visual & tier selection */}
+        <div className="lg:col-span-4 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800/90">
+          <div className="relative h-36 sm:h-40 w-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
+            {!imgFailed ? (
+              <img
+                src={coffeeCupImg}
+                alt="Secangkir kopi pour-over hangat"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover object-center"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-200 to-teal-100 dark:from-slate-800 dark:to-teal-950 text-teal-700 dark:text-teal-300">
+                <Coffee className="w-8 h-8" strokeWidth={1.5} />
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent" />
+            <div className="absolute bottom-3 left-5 right-5 text-white">
+              <h2 className="text-lg font-semibold font-display tracking-tight leading-snug">
+                Traktir Kopi
+              </h2>
+              <p className="text-xs text-slate-200 tabular-nums">
+                {totalCups} cangkir terkumpul dari pembaca
+              </p>
+            </div>
           </div>
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-950/15 to-transparent" />
-        <div className="absolute bottom-3 left-4 right-4 text-white">
-          <h2 className="text-base font-semibold tracking-tight leading-snug">
-            Traktir Kopi
-          </h2>
-          <p className="text-xs text-slate-200 tabular-nums">
-            {totalCups} cangkir terkumpul dari pembaca
-          </p>
+
+          <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              Bantu kami menjaga server pemantau blok, indeks transaksi, dan pemindaian node publik tetap cepat serta bebas iklan mengganggu.
+            </p>
+
+            <div>
+              <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
+                Pilih porsi kopi
+              </span>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+                {COFFEE_TIERS.map((tier) => {
+                  const active = tier.cups === selectedTier.cups;
+                  return (
+                    <button
+                      key={tier.cups}
+                      type="button"
+                      onClick={() => setSelectedTier(tier)}
+                      className={`py-2 px-2 text-center rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                        active
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tier.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                Nominal saran: {formatXem(selectedTier.xem)} XEM
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div className="p-4 space-y-4">
-        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-          Bantu kami menjaga server pemantau blok dan pembaruan indeks tetap cepat tanpa iklan mengganggu.
-        </p>
-
-        {/* Tier segmented buttons */}
-        <div>
-          <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
-            Pilih porsi kopi
-          </span>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
-            {COFFEE_TIERS.map((tier) => {
-              const active = tier.cups === selectedTier.cups;
-              return (
+        {/* Column 2: XEM Address / QR Code & Copy */}
+        <div className="lg:col-span-4 p-5 flex flex-col justify-between gap-4 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800/90">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-5 text-xs font-medium">
                 <button
-                  key={tier.cups}
                   type="button"
-                  onClick={() => setSelectedTier(tier)}
-                  className={`py-2 px-1 text-center rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                    active
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  onClick={() => setMethod('xem')}
+                  className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
+                    method === 'xem'
+                      ? 'border-teal-600 text-teal-700 dark:border-amber-400 dark:text-amber-400'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
-                  {tier.label}
+                  Alamat XEM
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => setMethod('qris')}
+                  className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
+                    method === 'qris'
+                      ? 'border-teal-600 text-teal-700 dark:border-amber-400 dark:text-amber-400'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Kode QR
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 pb-2 whitespace-nowrap">
+                {config.network}
+              </span>
+            </div>
+
+            {method === 'xem' ? (
+              <div className="space-y-3">
+                <div className="flex items-start gap-4">
+                  <div className="hidden sm:block">
+                    <DeterministicQr
+                      seed={`${config.address}:${selectedTier.xem}`}
+                      sizeClass="w-24 h-24"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Tujuan Donasi · {config.label}
+                    </p>
+                    <div className="bg-slate-50 dark:bg-[#070B14] rounded-lg px-3 py-2.5 border border-slate-200 dark:border-slate-700/90">
+                      <code className="text-xs font-mono text-slate-800 dark:text-slate-200 break-all select-all leading-relaxed block">
+                        {config.address}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopy}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span>Alamat Disalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Salin Alamat XEM</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 py-1 text-center">
+                <DeterministicQr
+                  seed={`${config.address}:${selectedTier.xem}`}
+                  sizeClass="w-32 h-32"
+                />
+                <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                  Pindai untuk {selectedTier.label} ({formatXem(selectedTier.xem)} XEM)
+                </p>
+              </div>
+            )}
           </div>
-          <p className="mt-1.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            Nominal saran: {formatXem(selectedTier.xem)} XEM
+
+          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+            Pastikan jaringan tujuan adalah <span className="font-medium text-slate-700 dark:text-slate-300">NEM (XEM) NIS1</span> sebelum mengirim dukungan.
           </p>
         </div>
 
-        {/* Method switch */}
-        <div className="flex items-center gap-4 border-b border-slate-200 dark:border-slate-800 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setMethod('xem')}
-            className={`pb-2 border-b-2 transition-colors whitespace-nowrap ${
-              method === 'xem'
-                ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            Alamat XEM
-          </button>
-          <button
-            type="button"
-            onClick={() => setMethod('qris')}
-            className={`pb-2 border-b-2 transition-colors whitespace-nowrap ${
-              method === 'qris'
-                ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            Kode QR
-          </button>
-        </div>
-
-        {method === 'xem' ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>{config.network}</span>
-              <span>{config.label}</span>
-            </div>
-            <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg px-3 py-2 border border-slate-200 dark:border-slate-700">
-              <code className="text-[11px] font-mono text-slate-800 dark:text-slate-200 truncate flex-1 select-all">
-                {config.address}
-              </code>
+        {/* Column 3: Supporter Note Form & Recent Notes */}
+        <div className="lg:col-span-4 p-5 flex flex-col gap-4">
+          <form onSubmit={handleSubmitNote} className="space-y-2.5">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
+              Tinggalkan Pesan Dukungan
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={supporterName}
+                onChange={(e) => setSupporterName(e.target.value)}
+                maxLength={32}
+                placeholder="Nama (opsional)"
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B14] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/35 focus:border-amber-500"
+              />
               <button
-                type="button"
-                onClick={handleCopy}
-                aria-label="Salin alamat XEM"
-                className="shrink-0 p-1.5 rounded text-slate-600 hover:text-teal-700 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:text-teal-300 dark:hover:bg-slate-700 transition-colors"
+                type="submit"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-teal-700 hover:bg-teal-600 dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-slate-950 text-white text-xs font-semibold transition-colors whitespace-nowrap"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <Heart className="w-3.5 h-3.5" />
+                <span>Kirim · {selectedTier.label}</span>
               </button>
             </div>
-            {copied && (
-              <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                Alamat dompet berhasil disalin.
+            <textarea
+              rows={2}
+              value={supporterMessage}
+              onChange={(e) => setSupporterMessage(e.target.value)}
+              maxLength={120}
+              placeholder="Tulis pesan semangat singkat…"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B14] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-amber-500/35 focus:border-amber-500"
+            />
+            {sentNotice && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 leading-snug">
+                {sentNotice}
               </p>
             )}
-          </div>
-        ) : (
-          <div className="space-y-2 text-center">
-            <DeterministicQr seed={`${config.address}:${selectedTier.xem}`} />
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Pindai untuk {selectedTier.label} ({formatXem(selectedTier.xem)} XEM)
-            </p>
-          </div>
-        )}
+          </form>
 
-        {/* Short supporter note form */}
-        <form onSubmit={handleSubmitNote} className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-          <input
-            type="text"
-            value={supporterName}
-            onChange={(e) => setSupporterName(e.target.value)}
-            maxLength={32}
-            placeholder="Nama (opsional)"
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-          />
-          <textarea
-            rows={2}
-            value={supporterMessage}
-            onChange={(e) => setSupporterMessage(e.target.value)}
-            maxLength={120}
-            placeholder="Tulis pesan semangat singkat…"
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-          />
-          <button
-            type="submit"
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-600"
-          >
-            <Heart className="w-3.5 h-3.5" />
-            <span>Kirim Dukungan · {selectedTier.label}</span>
-          </button>
-          {sentNotice && (
-            <p className="text-xs text-emerald-700 dark:text-emerald-400 leading-snug">
-              {sentNotice}
-            </p>
-          )}
-        </form>
-
-        {/* Recent notes */}
-        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-          <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-            Catatan Dukungan Terbaru
-          </h3>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {notes.slice(0, 3).map((note) => (
-              <li key={note.id} className="py-2 first:pt-0 last:pb-0 text-xs">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                    {note.name}
-                  </span>
-                  <span className="text-[11px] font-mono tabular-nums text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0">
-                    {note.cups} kopi
-                  </span>
-                </div>
-                <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
-                  {note.message}
-                </p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                  {formatAge(note.createdAt)}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2 flex-1">
+            <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              Catatan Dukungan Terbaru
+            </h3>
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {notes.slice(0, 2).map((note) => (
+                <li key={note.id} className="py-2 first:pt-0 last:pb-0 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {note.name}
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-teal-700 dark:text-amber-400 whitespace-nowrap shrink-0">
+                      {note.cups} kopi · {formatAge(note.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-snug line-clamp-2">
+                    {note.message}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
-    </aside>
+    </section>
   );
 }

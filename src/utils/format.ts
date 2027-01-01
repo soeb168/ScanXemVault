@@ -95,6 +95,72 @@ export function kindColorClass(kind: TransactionKind): string {
   }
 }
 
+export const NEM_TOTAL_SUPPLY_XEM = 8_999_999_999;
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${formatNumber(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, 2)} KB`;
+  return `${formatNumber(bytes / (1024 * 1024), 2)} MB`;
+}
+
+export function formatSupplyShare(balanceXem: number): string {
+  if (!balanceXem || balanceXem <= 0) return '0%';
+  const pct = (balanceXem / NEM_TOTAL_SUPPLY_XEM) * 100;
+  if (pct < 0.0001) return '<0,0001%';
+  return `${formatNumber(pct, 4)}%`;
+}
+
+export function typeCodeDescription(typeCode: number): string {
+  switch (typeCode) {
+    case 257:
+      return 'Transfer Standar (NIS1)';
+    case 2049:
+      return 'Transfer Skor Kepentingan (PoI)';
+    case 4097:
+      return 'Modifikasi Akun Multisig';
+    case 4098:
+      return 'Tanda Tangan Bersama Multisig';
+    case 4100:
+      return 'Transaksi Inisiasi Multisig';
+    case 8193:
+      return 'Registrasi Namespace';
+    case 16385:
+      return 'Pembuatan Definisi Mosaik';
+    case 16386:
+      return 'Perubahan Suplai / Transfer Mosaik';
+    default:
+      return `Transaksi Protokol (${typeCode})`;
+  }
+}
+
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | undefined | null>>,
+): void {
+  const escape = (val: string | number | undefined | null): string => {
+    const str = val == null ? '' : String(val);
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const lines = [
+    headers.map(escape).join(','),
+    ...rows.map((row) => row.map(escape).join(',')),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

@@ -1,5 +1,6 @@
 import type {
   ChartPoint,
+  MosaicAssetSummary,
   NemAccountDetail,
   NemAccountSummary,
   NemBlock,
@@ -76,6 +77,7 @@ function pick<T>(arr: T[]): T {
 
 export class ClientChainEngine {
   private blocks: NemBlock[] = [];
+  private unconfirmedTxs: NemTransaction[] = [];
   private accounts = new Map<string, NemAccountSummary>();
   private currentHeight = 5_152_840;
   private currentDifficulty = 152_400_000_000_000;
@@ -227,8 +229,19 @@ export class ClientChainEngine {
       this.blocks.unshift(b);
     }
     this.currentHeight = this.blocks[0].height;
+    this.unconfirmedTxs = this.generatePending(this.currentHeight + 1);
     this.refreshConfirmations();
     this.lastUpdated = Date.now();
+  }
+
+  private generatePending(nextHeight: number): NemTransaction[] {
+    const count = randInt(2, 4);
+    return Array.from({ length: count }, (_, i) => {
+      const tx = this.makeTx(nextHeight, Date.now(), 80 + i);
+      tx.status = 'unconfirmed';
+      tx.confirmations = 0;
+      return tx;
+    });
   }
 
   tick(): {
@@ -236,19 +249,22 @@ export class ClientChainEngine {
     stats: NetworkStats;
     chart: ChartPoint[];
     unconfirmedCount: number;
+    unconfirmedTxs: NemTransaction[];
   } {
     const prev = this.blocks[0];
     const next = this.makeBlock(prev.height + 1, Date.now(), prev.hash);
     this.blocks.unshift(next);
     if (this.blocks.length > 50) this.blocks.pop();
     this.currentHeight = next.height;
+    this.unconfirmedTxs = this.generatePending(next.height + 1);
     this.refreshConfirmations();
     this.lastUpdated = Date.now();
     return {
       block: next,
       stats: this.getStats(),
       chart: this.getChart(),
-      unconfirmedCount: randInt(0, 4),
+      unconfirmedCount: this.unconfirmedTxs.length,
+      unconfirmedTxs: this.unconfirmedTxs,
     };
   }
 
@@ -288,11 +304,67 @@ export class ClientChainEngine {
   getOverview(): OverviewResponse {
     return {
       stats: this.getStats(),
-      blocks: this.blocks.slice(0, 8),
-      transactions: this.getAllTransactions().slice(0, 10),
+      blocks: this.blocks.slice(0, 10),
+      transactions: this.getAllTransactions().slice(0, 12),
       chart: this.getChart(),
-      unconfirmedCount: randInt(0, 4),
+      unconfirmedCount: this.unconfirmedTxs.length,
+      unconfirmedTxs: this.unconfirmedTxs,
     };
+  }
+
+  getUnconfirmedTransactions(): NemTransaction[] {
+    return this.unconfirmedTxs;
+  }
+
+  getMosaics(): MosaicAssetSummary[] {
+    const map = new Map<string, MosaicAssetSummary>();
+    for (const tx of this.getAllTransactions()) {
+      if (tx.mosaicName) {
+        const [ns = 'nem'] = tx.mosaicName.split(':');
+        const existing = map.get(tx.mosaicName);
+        if (existing) {
+          existing.txCount += 1;
+          existing.totalQuantity += tx.mosaicQuantity ?? 0;
+          if (tx.height > existing.lastHeight) {
+            existing.lastHeight = tx.height;
+            existing.lastTimestamp = tx.timestamp;
+          }
+        } else {
+          map.set(tx.mosaicName, {
+            name: tx.mosaicName,
+            namespace: ns,
+            kind: 'mosaic',
+            txCount: 1,
+            totalQuantity: tx.mosaicQuantity ?? 0,
+            lastHeight: tx.height,
+            lastTimestamp: tx.timestamp,
+          });
+        }
+      } else if (tx.kind === 'namespace') {
+        const key = `namespace:${tx.sender.slice(0, 6).toLowerCase()}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.txCount += 1;
+          if (tx.height > existing.lastHeight) {
+            existing.lastHeight = tx.height;
+            existing.lastTimestamp = tx.timestamp;
+          }
+        } else {
+          map.set(key, {
+            name: `ns:${tx.sender.slice(0, 6).toLowerCase()}`,
+            namespace: tx.sender.slice(0, 6).toLowerCase(),
+            kind: 'namespace',
+            txCount: 1,
+            totalQuantity: 1,
+            lastHeight: tx.height,
+            lastTimestamp: tx.timestamp,
+          });
+        }
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => b.txCount - a.txCount || b.lastHeight - a.lastHeight,
+    );
   }
 
   getBlocks(limit = 40): NemBlock[] {
@@ -356,23 +428,53 @@ export class ClientChainEngine {
 
   search(raw: string): SearchResult {
     const q = raw.trim();
-    const clean = q.replace(/-/g, '');
-    if (/^\d+$/.test(clean)) {
-      const blk = this.getBlock(Number(clean));
+    if (!q) return { type: 'not_found', query: q };
+
+    const cleanNoDash = q.replace(/[\s-]/g, '');
+    const numericCandidate = q
+      .replace(/^(blok|block)\s*/i, '')
+      .replace(/^[#]/, '')
+      .replace(/[.,\s]/g, '');
+
+    if (/^\d+$/.test(numericCandidate)) {
+      const blk = this.getBlock(Number(numericCandidate));
       if (blk) return { type: 'block', query: q, block: blk };
     }
-    if (/^[a-fA-F0-9]{8,64}$/.test(clean)) {
-      const lower = clean.toLowerCase();
-      const tx = this.getAllTransactions().find((t) => t.hash.toLowerCase().startsWith(lower));
+
+    if (/^[a-fA-F0-9]{6,64}$/.test(cleanNoDash)) {
+      const lower = cleanNoDash.toLowerCase();
+      const tx =
+        this.getAllTransactions().find((t) => t.hash.toLowerCase().startsWith(lower)) ??
+        this.unconfirmedTxs.find((t) => t.hash.toLowerCase().startsWith(lower));
       if (tx) return { type: 'transaction', query: q, transaction: tx };
+
+      const blk = this.blocks.find(
+        (b) =>
+          b.hash.toLowerCase().startsWith(lower) ||
+          b.previousBlockHash.toLowerCase() === lower,
+      );
+      if (blk) return { type: 'block', query: q, block: blk };
     }
-    const acct = this.getAccount(clean);
+
+    const acct = this.getAccount(cleanNoDash);
     if (acct) return { type: 'account', query: q, account: acct };
+
     const byLabel = this.getAccounts(q)[0];
     if (byLabel) {
       const detail = this.getAccount(byLabel.address);
       if (detail) return { type: 'account', query: q, account: detail };
     }
+
+    const qLower = q.toLowerCase();
+    const byMsgOrMosaic = this.getAllTransactions().find(
+      (t) =>
+        t.message?.toLowerCase().includes(qLower) ||
+        t.mosaicName?.toLowerCase().includes(qLower),
+    );
+    if (byMsgOrMosaic) {
+      return { type: 'transaction', query: q, transaction: byMsgOrMosaic };
+    }
+
     return { type: 'not_found', query: q };
   }
 

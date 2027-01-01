@@ -64,6 +64,10 @@ export interface NemAccountDetail extends NemAccountSummary {
     txCount: number;
     feeXem: number;
   }>;
+  ownedMosaics?: Array<{
+    name: string;
+    quantity: number;
+  }>;
 }
 
 export interface ChartPoint {
@@ -96,6 +100,7 @@ export interface OverviewResponse {
   transactions: NemTransaction[];
   chart: ChartPoint[];
   unconfirmedCount: number;
+  unconfirmedTxs?: NemTransaction[];
 }
 
 export interface SearchResult {
@@ -104,6 +109,16 @@ export interface SearchResult {
   block?: NemBlock;
   transaction?: NemTransaction;
   account?: NemAccountDetail;
+}
+
+export interface MosaicAssetSummary {
+  name: string;
+  namespace: string;
+  kind: 'mosaic' | 'namespace';
+  txCount: number;
+  totalQuantity: number;
+  lastHeight: number;
+  lastTimestamp: number;
 }
 
 export interface CoffeeConfig {
